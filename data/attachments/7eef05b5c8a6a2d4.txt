@@ -1,0 +1,2 @@
+22:28:25 | INFO    | mall-api-test | → GET http://127.0.0.1:8000/api/auth/profile params=None json=None
+22:28:25 | INFO    | mall-api-test | ← GET http://127.0.0.1:8000/api/auth/profile 401 0.9ms

@@ -1,8 +1,0 @@
-17:05:54 | INFO    | mall-api-test | → POST http://127.0.0.1:8000/api/orders params=None json={'items': [{'productId': 1, 'quantity': 1}], 'addressId': 1}
-17:05:54 | INFO    | mall-api-test | ← POST http://127.0.0.1:8000/api/orders 200 1.0ms
-17:05:54 | INFO    | mall-api-test | 准备测试订单 orderId=10003
-17:05:54 | INFO    | mall-api-test | → POST http://127.0.0.1:8000/api/orders/10003/pay params=None json=None
-17:05:54 | INFO    | mall-api-test | ← POST http://127.0.0.1:8000/api/orders/10003/pay 403 1.1ms
-17:05:54 | INFO    | mall-api-test | → DELETE http://127.0.0.1:8000/api/orders/10003 params=None json=None
-17:05:54 | INFO    | mall-api-test | ← DELETE http://127.0.0.1:8000/api/orders/10003 200 0.9ms
-17:05:54 | INFO    | mall-api-test | 清理测试订单 orderId=10003 -> 200

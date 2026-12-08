@@ -52,12 +52,20 @@ class CartPage(BasePage):
         所以把跳转到 /orders 也当成成功信号，避免这种时序竞态导致的偶发失败。
         """
 
+        seen_toasts: list[str] = []
+
         def _ok(driver) -> bool:
             try:
                 if "/orders" in driver.current_url:
                     return True
                 elements = driver.find_elements(By.CSS_SELECTOR, '[data-testid="toast"]')
-                return any("下单成功" in element.text for element in elements)
+                for element in elements:
+                    text = element.text
+                    if text and text not in seen_toasts:
+                        seen_toasts.append(text)
+                    if "下单成功" in text:
+                        return True
+                return False
             except WebDriverException:
                 # 跳转瞬间取 current_url / 元素 text 可能抛异常，视为还没成功，继续轮询
                 return False
@@ -65,19 +73,20 @@ class CartPage(BasePage):
         try:
             return bool(WebDriverWait(self.driver, timeout or self.timeout).until(_ok))
         except TimeoutException:
-            # 采集失败现场：跳错了页 / 前端弹了错误 toast / 根本没有 toast
-            toast, body = "", ""
+            # 采集失败现场：期间出现过的 toast、页面文本、是否真的发出了下单请求
+            body, detail = "", {}
             try:
-                toast = " | ".join(
-                    el.text
-                    for el in self.driver.find_elements(
-                        By.CSS_SELECTOR, '[data-testid="toast"]'
-                    )
-                )
                 body = self.driver.find_element(By.TAG_NAME, "body").text[:300]
+                detail["orders_requests"] = self.driver.execute_script(
+                    "return performance.getEntriesByType('resource')"
+                    ".filter(function(r){return r.name.indexOf('/api/orders') >= 0}).length"
+                )
+                detail["btn_disabled"] = self.driver.find_element(
+                    By.CSS_SELECTOR, '[data-testid="checkout-btn"]'
+                ).get_attribute("disabled")
             except WebDriverException:
                 pass
             raise AssertionError(
                 f"下单未成功：url={self.driver.current_url!r} "
-                f"toast={toast!r} body={body!r}"
+                f"toasts_seen={seen_toasts!r} {detail} body={body!r}"
             ) from None

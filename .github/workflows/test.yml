@@ -103,29 +103,42 @@ jobs:
       # 启动对应 browser 节点
       - name: Start selenium node-${{ matrix.browser }}
         run: |
+          # services 启动的容器名不是 grid-hub，必须用 job.services.<id>.id 拿到真实容器 ID
           docker run -d --name grid-${{ matrix.browser }} \
-            --network container:grid-hub \
-            -e HUB_HOST=localhost -e HUB_PORT=4444 \
+            --network container:${{ job.services.grid-hub.id }} \
+            -e SE_EVENT_BUS_HOST=localhost \
+            -e SE_EVENT_BUS_PUBLISH_PORT=4442 \
+            -e SE_EVENT_BUS_SUBSCRIBE_PORT=4443 \
+            -e SE_NODE_HOST=localhost \
             -v /dev/shm:/dev/shm \
             selenium/node-${{ matrix.browser }}:4
+          # 轮询 /status 直到该浏览器节点注册到 hub（Grid 4 接口，不是 Grid 3 的 /grid/api/proxy）
           for i in $(seq 1 30); do
-            if curl -sf http://localhost:4444/grid/api/proxy \
-                -H "Content-Type: application/json" \
-                -d "{\"class\":\"org.openqa.grid.internal.utils.DefaultHtmlRenderer\"}" > /dev/null 2>&1; then break; fi
+            if curl -sf http://localhost:4444/status | grep -q "browserName.*${{ matrix.browser }}"; then
+              echo "selenium node-${{ matrix.browser }} 已注册"
+              break
+            fi
             sleep 2
           done
+          curl -sf http://localhost:4444/status | grep -q "browserName.*${{ matrix.browser }}" \
+            || { echo "Selenium 节点未注册到 hub"; exit 1; }
 
       - name: Start SUT
         run: |
+          # 浏览器在 node 容器内，127.0.0.1 指向容器自身；改指向 hub 所在网络的网关（即 runner 宿主机）
+          GW=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' "${{ job.services.grid-hub.id }}")
           echo "MALL_MOCK_TEST_MODE=1" >> $GITHUB_ENV
           echo "SELENIUM_REMOTE_URL=http://localhost:4444/wd/hub" >> $GITHUB_ENV
           echo "UI_BROWSER=${{ matrix.browser }}" >> $GITHUB_ENV
+          echo "UI_BASE_URL=http://${GW}:8000" >> $GITHUB_ENV
+          # 绑定 0.0.0.0，容器才能通过网关 IP 访问
           nohup python -m uvicorn target_service.app:app \
-            --host 127.0.0.1 --port 8000 > sut.log 2>&1 &
+            --host 0.0.0.0 --port 8000 > sut.log 2>&1 &
           for i in $(seq 1 30); do
             if curl -sf http://127.0.0.1:8000/health > /dev/null; then break; fi
             sleep 1
           done
+          curl -sf http://127.0.0.1:8000/health || { echo "SUT 启动失败"; exit 1; }
 
       - name: Run UI tests
         run: |
@@ -276,12 +289,16 @@ jobs:
           cp -r allure-results/perf/* allure-results/merged/ 2>/dev/null || true
           ls allure-results/merged/ | head -20
 
+      # Allure CLI 依赖 Java；用 npm 安装，避免 GitHub Release 下载不稳定
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - name: Install Allure CLI
         run: |
-          curl -sSL -o allure.zip \
-            https://github.com/allure-framework/allure2/releases/download/2.29.0/allure-2.29.0.zip
-          unzip -q allure.zip -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/allure-2.29.0/bin" >> "$GITHUB_PATH"
+          npm install -g allure-commandline@2.29.0
           allure --version
 
       - name: Generate Allure report

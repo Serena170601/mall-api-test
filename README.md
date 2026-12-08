@@ -161,6 +161,7 @@ pytest -m ui
 | --- | --- |
 | `UI_BROWSER` | `chrome` / `edge` / `firefox` |
 | `UI_HEADLESS` | `0` 打开有头浏览器 |
+| `UI_BASE_URL` | 浏览器访问被测系统的地址，默认取 `config.base_url`；CI 里容器访问 runner 需填网关 IP |
 | `SELENIUM_REMOTE_URL` | 设置后走 Selenium Grid（`webdriver.Remote`） |
 | `CHROMEDRIVER_PATH` / `EDGEDRIVER_PATH` | 显式指定本地驱动 |
 

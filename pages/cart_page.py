@@ -1,8 +1,10 @@
 """购物车页。"""
 from __future__ import annotations
 
+from selenium.common.exceptions import StaleElementReferenceException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.support.ui import WebDriverWait
 
 from pages.base_page import BasePage
 
@@ -29,5 +31,21 @@ class CartPage(BasePage):
         self.click("checkout-btn")
         return self
 
-    def wait_checkout_success(self) -> bool:
-        return self.wait_text("toast", "下单成功")
+    def wait_checkout_success(self, timeout: float | None = None) -> bool:
+        """下单成功：出现「下单成功」toast，或页面已跳转到订单页（二者任一）。
+
+        toast 只显示约 2.6s，但 800ms 后就会整页跳转，元素随之销毁；
+        WebDriverWait 默认 0.5s 轮询有可能正好落在跳转之后（Chrome 已出现过），
+        所以把跳转到 /orders 也当成成功信号，避免这种时序竞态导致的偶发失败。
+        """
+
+        def _ok(driver) -> bool:
+            if "/orders" in driver.current_url:
+                return True
+            try:
+                elements = driver.find_elements(By.CSS_SELECTOR, '[data-testid="toast"]')
+                return any("下单成功" in element.text for element in elements)
+            except StaleElementReferenceException:
+                return False
+
+        return bool(WebDriverWait(self.driver, timeout or self.timeout).until(_ok))

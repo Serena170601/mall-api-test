@@ -265,8 +265,9 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           pattern: allure-results-ui-*
-          path: allure-results/ui/
-          merge-multiple: false
+          path: allure-results/ui
+          # 两个浏览器的 result 文件名是 uuid，不会冲突，直接平铺到同一目录
+          merge-multiple: true
 
       - name: Download allure-results/perf
         if: always()
@@ -279,14 +280,10 @@ jobs:
       - name: Flatten allure-results into one dir
         run: |
           mkdir -p allure-results/merged
-          # API
           cp -r allure-results/api/* allure-results/merged/ 2>/dev/null || true
-          # UI（按 browser 子目录）
-          for d in allure-results/ui/*/; do
-            cp -r "$d"/* allure-results/merged/ 2>/dev/null || true
-          done
-          # Perf
+          cp -r allure-results/ui/* allure-results/merged/ 2>/dev/null || true
           cp -r allure-results/perf/* allure-results/merged/ 2>/dev/null || true
+          echo "merged files: $(find allure-results/merged -maxdepth 1 -name '*-result.json' | wc -l)"
           ls allure-results/merged/ | head -20
 
       # Allure CLI 依赖 Java；用 npm 安装，避免 GitHub Release 下载不稳定

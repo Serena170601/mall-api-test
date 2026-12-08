@@ -32,7 +32,8 @@ class OrdersPage(BasePage):
         return self.text(f"order-status-{order_id}")
 
     def pay(self, order_id: str) -> "OrdersPage":
-        self.click(f"pay-btn-{order_id}")
+        # 支付是异步请求 + 刷新列表，不触发同步导航；同加购/结算一样防合成点击丢失
+        self.click_no_nav(f"pay-btn-{order_id}")
         return self
 
     def cancel(self, order_id: str) -> "OrdersPage":

@@ -144,6 +144,9 @@ def pytest_runtest_makereport(item, call):
 @pytest.fixture
 def driver(request):
     instance = _build_driver()
+    # 把浏览器写进 Allure 参数：一是报告里能区分，二是让 chrome / firefox 的
+    # 同名用例拥有不同 historyId，避免被当作同一用例的重试而互相覆盖状态
+    allure.dynamic.parameter("browser", _resolve_browser())
     instance.set_window_size(1440, 900)
     yield instance
 

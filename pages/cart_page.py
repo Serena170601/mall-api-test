@@ -1,7 +1,7 @@
 """购物车页。"""
 from __future__ import annotations
 
-from selenium.common.exceptions import StaleElementReferenceException
+from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
@@ -40,12 +40,13 @@ class CartPage(BasePage):
         """
 
         def _ok(driver) -> bool:
-            if "/orders" in driver.current_url:
-                return True
             try:
+                if "/orders" in driver.current_url:
+                    return True
                 elements = driver.find_elements(By.CSS_SELECTOR, '[data-testid="toast"]')
                 return any("下单成功" in element.text for element in elements)
-            except StaleElementReferenceException:
+            except WebDriverException:
+                # 跳转瞬间取 current_url / 元素 text 可能抛异常，视为还没成功，继续轮询
                 return False
 
         return bool(WebDriverWait(self.driver, timeout or self.timeout).until(_ok))

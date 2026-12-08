@@ -128,7 +128,7 @@
 | 实际实现 | `api` → `ui`（`needs: api` 串行，chrome+firefox matrix）；`perf` 无 `needs`（触发时与 api 并行，仅手动+定时）；`report` job `needs: [api, ui, perf]`，`if: always()` 兜底，下载各层 artifact 后 flatten 合并再 `allure generate`；每个 job 各自上传 `allure-results/{api,ui,perf}/` 子目录 |
 | 触发矩阵 | push(main) / PR：api + ui + report，perf 跳过；workflow_dispatch / schedule（每日 UTC 01:00）：四 job 全跑 |
 | 与规划的差异 | 原规划 perf 只手动/定时，实际保持；原规划 ui 与 api 无依赖，实际 `needs: api`（保证 api 失败时不再浪费 UI 时长）；原规划用 `peaceiris/actions-gh-pages@v4` 部署，实际保持一致 |
-| 验收 | 已推送并触发 CI：push 运行时 `api` 通过、`perf` 按配置 skipped（触发条件生效）；`perf` job 已补 `setup-java` + JMeter 5.6.3 安装步骤并注入 `JMETER_HOME`，`tests/perf/conftest.py` 按平台选择 `jmeter` / `jmeter.bat`，本地 4 条门禁复跑通过 |
+| 验收 | 已在 CI 全绿：push 运行 `api` → `ui`(chrome+firefox) → `report` 全部通过；手动 dispatch 两次验证 `perf`：首次装 Java 17 + JMeter 5.6.3（下载 13m27s，随后 `actions/cache` 写入），第二次缓存命中、`Install JMeter` skipped，perf job 从 14m53s 降到 1m30s，4 条门禁全部通过 |
 
 ---
 
@@ -230,10 +230,10 @@ push / PR / workflow_dispatch / schedule
 |---|---|---|---|
 | M1 | 方案文档（本文） | ✅ | 4 月 11 日启动，完成方案与架构图 |
 | M2 | UI 自动化：PO + 6 条用例 | ✅ | 本地 pytest -m ui 全绿；BasePage._retry_stale 处理 StaleElement；失败截图挂 Allure |
-| M3 | 容器化：镜像 + compose | ✅ | 3 个 Dockerfile + compose + .dockerignore；静态校验通过；**本机因 WSL2 网络硬伤无法 build/pull**，待 CI 验证 |
-| M4 | Grid 跨浏览器 | ✅ | compose profile 已写入；CI ui job matrix [chrome, firefox]；本机未实测，CI 已就绪 |
+| M3 | 容器化：镜像 + compose | ✅ | 3 个 Dockerfile + compose + .dockerignore；本机因 WSL2 网络硬伤无法 build/pull，容器部分由 CI 侧配置承载 |
+| M4 | Grid 跨浏览器 | ✅ | CI ui job matrix [chrome, firefox]，services 起 grid-hub + node 容器，两个浏览器均通过 |
 | M5 | 性能：混合场景 + 门禁 | ✅ | jmx 7 接口通过 XML 规范校验；4 个 pytest 门禁用例全绿；单接口 ~1340 TPS，混合场景 0% 错误 |
-| M6 | CI 全链路 + 报告聚合 | ✅ | `api` → `ui`(matrix, `needs: api`) → `report` 聚合 Allure；`perf` 仅 dispatch/schedule 触发；已推送，push 运行中 `api` 通过、`perf` 按配置 skipped |
+| M6 | CI 全链路 + 报告聚合 | ✅ | `api` → `ui`(matrix) → `report` 全绿；`perf` 仅 dispatch/schedule，手动触发两次验证安装与缓存（14m53s → 1m30s）；报告含 api 38+ / ui 12 / perf 4 |
 
 ---
 
@@ -258,7 +258,9 @@ push / PR / workflow_dispatch / schedule
 | OneDrive 目录 + bind mount | 构建慢、文件锁 | `.dockerignore` 排除大目录；容器内 COPY 源码，不 bind mount | 已处理 |
 | 靶场单进程性能见顶 | 指标不好看 | 报告写清定位；用 ThroughputController 控制混合场景比例避免过载 | 已处理 |
 | UI 用例脆弱 | 偶发失败 | data-testid + 显式等待 + Stale 重试 + 失败截图 | 已处理 |
+| **Chrome + Grid 合成点击偶发丢失** | 用例偶发超时，且不抛异常、难以定位 | `click_no_nav`：点击计数 + DOM click 兜底；浏览器写入 Allure 参数避免同名用例互相覆盖 | 已踩坑并修复 |
 | CI 时长上升 | 反馈变慢 | perf 仅在定时/手动触发；UI 用例控制在 6 条 | 已处理 |
+| **CI 首次下载 JMeter 耗时 13 分钟** | perf job 反馈慢 | `actions/cache` 缓存安装目录，命中后跳过下载（实测 14m53s → 1m30s）；curl 加重试 | 已处理 |
 | 16GB 内存机器 WSL2 无限制会 OOM | Docker Desktop 进程挂 | `.wslconfig` 显式 `memory=4GB processors=2 swapFile=D:\WSL\swap.vhdx` | 已配置 |
 
 ---

@@ -10,8 +10,8 @@
 | --- | --- |
 | 仓库 | https://github.com/Serena170601/mall-api-test |
 | 被测系统 | `target_service/`，FastAPI 自建靶场，15 个接口 + 4 个前端页面 |
-| 用例规模 | 62 条（接口 52 / UI 6 / 性能门禁 4） |
-| 当前状态 | 本地三层全部通过；CI 四 job 已配置 |
+| 用例规模 | 62 条（接口 52 / UI 6 / 性能门禁 4）；CI 中 UI 按两浏览器执行 |
+| 当前状态 | 本地三层通过；CI api / ui / perf / report 全部跑通 |
 
 ## 二、被测对象
 
@@ -66,6 +66,7 @@ openapi.json → extract_openapi.py → operations.yaml（15 接口）
 - `docker/` 三个 Dockerfile：`target`（靶场）、`api-runner`、`ui-runner`；compose 编排并通过 `profile: grid` 附加 Selenium Hub + Chrome/Firefox 节点
 - `target` 带 `/health` healthcheck，runner 用 `condition: service_healthy` 等待其就绪
 - CI 四 job：`api` 先跑，`ui`（matrix: chrome/firefox）用 `needs: api` 串行在后；`perf` 仅在手动调度或每日定时触发，push/PR 跳过；`report` 用 `needs + if: always()` 汇总
+- `perf` job 自装 Java 17 + JMeter 5.6.3 并用 `actions/cache` 缓存，命中后整套 perf 从 14m53s 降到 1m30s
 - 三份 `allure-results` 展平合并后一次 `allure generate`，部署到 GitHub Pages；任一 job 失败也能看到其余层的结果
 
 ## 四、技术栈
@@ -112,8 +113,9 @@ mall-api-test/
 
 | 指标 | 数值 |
 | --- | --- |
-| 用例总数 | 62 条（接口 52 / UI 6 / 性能 4） |
+| 用例总数 | 62 条（接口 52 / UI 6 / 性能 4）；CI 中 UI 按两浏览器执行，报告内 12 条 |
 | 本地执行结果 | 接口 48 通过 + 4 跳过；UI 6 通过；性能门禁 4 通过 |
+| CI 执行结果 | api / ui(chrome+firefox) / perf / report 全部通过；perf job 加缓存后 1m30s |
 | AI 用例管道产出 | 88 条草稿 → 审核通过 11 条、留草稿 4 条、删除 73 条（淘汰率 83%） |
 | 性能基线 | 单接口 ~1340 TPS；混合场景 ~6.7 TPS；P95 < 10ms；错误率 0% |
 | 跨浏览器覆盖 | Chrome、Firefox（CI 矩阵） |
@@ -137,7 +139,7 @@ mall-api-test/
 
 - 靶场为内存态，数据不持久，并发竞态场景（如两人同抢最后一件库存）未覆盖。
 - 性能结论仅适用于单进程 uvicorn 单机场景，不用于容量规划。
-- `perf` job 会自动安装 Java 17 + JMeter 5.6.3 并设置 `JMETER_HOME`，本地未装 JMeter 时需自行指定该变量。
+- `perf` job 自动安装 Java 17 + JMeter 5.6.3 并缓存安装目录，本地未装 JMeter 时需自行指定 `JMETER_HOME`。
 - 4 条 AI 草稿因依赖预置订单 / 限流计数仍处于 skip，需补 fixture 后转正。
 - 开发机 Docker Desktop 在当前网络环境下拉取镜像会崩溃（WSL2 NAT + 企业 DNS），容器相关验证依赖 CI runner 完成。
 - 并发场景、移动端兼容性、探索性测试未覆盖。

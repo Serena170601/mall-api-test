@@ -18,11 +18,11 @@ data/generated/operations.yaml    （15 个接口）
 tools/gen_cases.py  ──LLM──▶  草稿
         │  闸门 1/2/3
         ▼
-data/generated/ai_cases.yaml      （全部 reviewed: false）
+data/generated/case_drafts.yaml   （全部 reviewed: false）
         │
         │  人工逐条审核：删错例、删危险操作、补业务断言
         ▼
-tests/test_ai_cases.py ──pytest -m ai──▶ Allure（与人工用例在同一份报告里）
+tests/test_case_drafts.py ──pytest -m ai──▶ Allure（与人工用例在同一份报告里）
 ```
 
 ## 三道闸门
@@ -55,7 +55,7 @@ tests/test_ai_cases.py ──pytest -m ai──▶ Allure（与人工用例在�
 - 输出：88 条草稿，闸门 1/2 未丢弃（模型没编 path，但大量把 `code` 写成 `null`）
 - 人工审核：删除 73 条、留 4 条草稿、通过 11 条
 - 执行：`pytest -m ai` → 11 passed / 4 skipped；全量 `pytest` → 52 条，48 passed / 4 skipped
-- 淘汰率 83%，与本轮识别出的 8 类失效模式（见 `docs/ai_failure_modes.md`）一一对应
+- 淘汰率 83%，与本轮识别出的 8 类失效模式（见 `docs/draft_failure_modes.md`）一一对应
 
 ## 复现命令
 

@@ -6,8 +6,8 @@
 
 ![api-test](https://github.com/Serena170601/mall-api-test/actions/workflows/test.yml/badge.svg)
 
-- 在线报告（GitHub Pages）：https://<OWNER>.github.io/mall-api-test/
-- 用例规模：**62 条**（接口 48 通过 + 4 条待审核 AI 草稿 + UI 6 条 + 性能门禁 4 条）
+- 在线报告（GitHub Pages）：https://serena170601.github.io/mall-api-test/
+- 用例规模：**62 条**（接口 52 = 48 通过 + 4 条待审核 AI 草稿；UI 6 条；性能门禁 4 条）。CI 中 UI 按 chrome / firefox 矩阵各跑一遍，报告内为 12 条实例。
 
 ## 快速开始
 
@@ -66,7 +66,7 @@ allure --version
 │   ├── test_auth.py           # YAML 驱动 + 登录限流 429
 │   ├── test_product.py        # YAML 驱动
 │   ├── test_order.py          # 下单、越权、状态机、库存回滚、数据准备与清理
-│   ├── test_ai_cases.py       # 只执行人工审核通过的 AI 用例
+│   ├── test_case_drafts.py    # 只执行人工审核通过的 AI 用例
 │   ├── ui/
 │   │   ├── conftest.py        # driver fixture + 自动 reset + 失败截图挂 Allure
 │   │   └── test_ui_flow.py    # 6 条核心链路，@pytest.mark.ui
@@ -90,11 +90,30 @@ allure --version
 │   └── static/                # 极简前端页面（login/products/cart/orders），data-testid 定位
 ├── tools/
 │   ├── extract_openapi.py     # OpenAPI -> operations.yaml
-│   └── gen_cases.py           # operations.yaml -> LLM -> ai_cases.yaml
-├── docs/                      # 方案文档 + 踩坑记录
-│   └── fullstack_test_plan.md # 全栈方案 + 实际落地记录
+│   └── gen_cases.py           # operations.yaml -> LLM -> case_drafts.yaml
+├── docs/                      # 文档（见上方“文档导航”）
+│   ├── project_overview.md    # 项目说明：内容 / 技术栈 / 成果
+│   ├── summary.md             # 项目总结：数字 / 遗留 / 速查
+│   ├── fullstack_test_plan.md # 全栈方案 + 实际落地记录
+│   ├── business_codes.md      # 业务错误码契约（AI 生成上下文）
+│   ├── case_generation.md     # AI 用例管道一页纸
+│   ├── draft_failure_modes.md # AI 草稿的 8 类失效模式
+│   └── openapi.json           # 接口契约原文
 └── .github/workflows/test.yml # CI：api → ui(串行) + perf(条件) → report 聚合 Allure → Pages
 ```
+
+## 文档导航
+
+| 文档 | 内容 | 适合谁 |
+| --- | --- | --- |
+| [README.md](README.md) | 操作手册：安装、三层命令、目录、CI、踩坑 | 第一次接触项目的人 |
+| [docs/project_overview.md](docs/project_overview.md) | 项目说明：做了什么、技术栈、成果 | 汇报 / 评审 / 面试 |
+| [docs/summary.md](docs/summary.md) | 项目总结：最终数字、遗留事项、速查 | 快速了解全局 |
+| [docs/fullstack_test_plan.md](docs/fullstack_test_plan.md) | 方案与实施记录：架构、里程碑、决策、风险、验收 | 想知道"为什么这么设计"的人 |
+| [docs/business_codes.md](docs/business_codes.md) | 业务错误码契约，同时是 AI 生成用例的输入上下文 | 写断言 / 调 prompt |
+| [docs/case_generation.md](docs/case_generation.md) | AI 用例管道：数据流、三道闸门、量化结果 | 想复现 AI 生成流程的人 |
+| [docs/draft_failure_modes.md](docs/draft_failure_modes.md) | 88 条 AI 草稿的 8 类失效模式与审核结论 | 审核 AI 草稿时对照 |
+| [docs/openapi.json](docs/openapi.json) | FastAPI 导出的接口契约原文 | `extract_openapi.py` 的输入 |
 
 ## 设计决策
 
@@ -131,14 +150,14 @@ set LLM_API_KEY=sk-xxx
 
 python tools/extract_openapi.py                 # 抓 /openapi.json -> operations.yaml
 python tools/gen_cases.py --dry-run             # 先看 prompt，不花钱
-python tools/gen_cases.py                       # 生成 ai_cases.yaml（全部 reviewed: false）
+python tools/gen_cases.py                       # 生成 case_drafts.yaml（全部 reviewed: false）
 ```
 
-产物默认全部 `reviewed: false`，`tests/test_ai_cases.py` 会把这些草稿显示为 skip；人工逐条审核后把 `reviewed` 改成 `true` 才会真正执行。
+产物默认全部 `reviewed: false`，`tests/test_case_drafts.py` 会把这些草稿显示为 skip；人工逐条审核后把 `reviewed` 改成 `true` 才会真正执行。
 
 脚本内置三道闸门：编造 `path` 的草稿直接丢弃、只断言状态码的草稿直接丢弃、`schema` 不在白名单时置空并标记待审。
 
-本轮实测结果与流程说明见 [docs/ai_case_pipeline.md](docs/ai_case_pipeline.md)，生成的 8 类失效模式见 [docs/ai_failure_modes.md](docs/ai_failure_modes.md)。
+本轮实测结果与流程说明见 [docs/case_generation.md](docs/case_generation.md)，生成的 8 类失效模式见 [docs/draft_failure_modes.md](docs/draft_failure_modes.md)。
 
 ## UI 自动化
 
@@ -268,7 +287,7 @@ push(main) / PR / dispatch / schedule
 - 性能测试结论仅适用于单进程 uvicorn 单机场景，不是容量规划依据。纯 `GET /api/products` 无限流 ~1340 TPS。
 - 本机 Docker Desktop 拉镜像会让引擎崩溃（WSL2 NAT + 企业 DNS 硬伤），Docker 验证只走 CI。
 - CI 仓库已推送，push 会触发 api → ui → report 三 job；`perf` 需手动 dispatch 或等每日定时才跑。
-- `perf` job 会自动安装 Java 17 + JMeter 5.6.3 并设置 `JMETER_HOME`，`tests/perf/conftest.py` 按平台选择 `jmeter` / `jmeter.bat`；本地 4 条门禁已验证通过，CI 实际运行需手动触发或等定时。
+- `perf` job 已在 CI 跑通：自动装 Java 17 + JMeter 5.6.3，并用 `actions/cache` 缓存安装目录；命中后跳过 83MB 下载（首次 13m27s → 命中 1m30s），4 条门禁通过。
 
 ## 踩坑记录
 
@@ -309,4 +328,10 @@ sampler 下的 `HeaderManager` 和 `JSONPostProcessor` 必须是**并列兄弟**
 **坑 10：本机 Chrome 驱动下载不到**
 Selenium Manager 下载 chromedriver 时 DNS 连接重置，本机 Chrome 157 又没有对应驱动。
 **解决**：手动下载 `drivers/msedgedriver.exe`（已 gitignore），用 Edge 158 跑本地用例；CI 的 ubuntu runner 走 Selenium Manager 自动匹配。
+
+**坑 11：Chrome + Selenium Grid 下合成点击偶发丢失**
+现象：`element.click()` 不报错，但页面毫无反应——不弹 toast、不发请求、按钮也没置灰。加日志后确认 `performance` 里 `POST /api/orders` 数量为 0，说明点击根本没触发处理函数。
+**根因**：Selenium 的合成点击按元素坐标派发，Chrome 无头节点偶发没把事件交给目标元素，且不会抛 `ElementClickInterceptedException`。
+**解决**：`BasePage.click_no_nav()` —— 点击前给元素挂 `__clicked` 计数器，点击后读计数；为 0 时用 `element.click()`（DOM click）兜底。加购、结算、支付三处都改用该方法。
+**另外两个连带的坑**：① 两个浏览器的同名用例会被 Allure 当成「同一用例的重试」互相覆盖，需给 `driver` fixture 加 `allure.dynamic.parameter("browser", ...)`；② 购物车页数据是异步拉的，`wait_loaded` 只等静态外壳会在数据到达前点到按钮，被前端 `if (!cart.items.length) return` 静默吞掉，要等 `cart-count > 0`。
 

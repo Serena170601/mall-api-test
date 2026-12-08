@@ -13,7 +13,7 @@ import yaml
 
 from core.case_runner import execute_case
 
-AI_CASES_PATH = Path(__file__).resolve().parents[1] / "data" / "generated" / "ai_cases.yaml"
+AI_CASES_PATH = Path(__file__).resolve().parents[1] / "data" / "generated" / "case_drafts.yaml"
 
 
 def _load_cases() -> list[dict]:

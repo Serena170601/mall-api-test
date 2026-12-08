@@ -16,6 +16,19 @@ class CartPage(BasePage):
         self.wait.until(
             EC.presence_of_element_located((By.CSS_SELECTOR, '[data-testid="cart-list"]'))
         )
+        # cart-list 只是静态外壳，购物车数据是异步拉取的。必须等件数渲染出来再操作，
+        # 否则会在数据到达前点到静态的「创建订单」按钮，被前端
+        # `if (!cart.items.length) return` 静默吞掉（Chrome 速度更快，已复现）。
+        def _has_items(driver) -> bool:
+            try:
+                count = driver.find_element(
+                    By.CSS_SELECTOR, '[data-testid="cart-count"]'
+                ).text
+                return int(count or 0) > 0
+            except WebDriverException:
+                return False
+
+        self.wait.until(_has_items)
         return self
 
     def item_count(self) -> int:

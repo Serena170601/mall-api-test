@@ -1,0 +1,1 @@
+10:13:47 | INFO    | mall-api-test | UI 使用远程驱动: http://localhost:4444/wd/hub / chrome

@@ -170,7 +170,20 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
 
-      # JMeter 自带 Java 8；如果需要更高版本可加 actions/setup-java
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install JMeter
+        run: |
+          curl -sSL -o "$RUNNER_TEMP/jmeter.tgz" \
+            https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-5.6.3.tgz
+          tar -xzf "$RUNNER_TEMP/jmeter.tgz" -C "$RUNNER_TEMP"
+          echo "JMETER_HOME=$RUNNER_TEMP/apache-jmeter-5.6.3" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/apache-jmeter-5.6.3/bin/jmeter" --version
+
       - name: Start SUT
         run: |
           echo "MALL_MOCK_TEST_MODE=1" >> $GITHUB_ENV
@@ -180,6 +193,7 @@ jobs:
             if curl -sf http://127.0.0.1:8000/health > /dev/null; then break; fi
             sleep 1
           done
+          curl -sf http://127.0.0.1:8000/health || { echo "SUT 启动失败"; exit 1; }
 
       # conftest.py 会自动跑 JMeter；此处只需触发 pytest -m perf
       - name: Run perf gate

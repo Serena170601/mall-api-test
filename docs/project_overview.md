@@ -65,7 +65,7 @@ openapi.json → extract_openapi.py → operations.yaml（15 接口）
 
 - `docker/` 三个 Dockerfile：`target`（靶场）、`api-runner`、`ui-runner`；compose 编排并通过 `profile: grid` 附加 Selenium Hub + Chrome/Firefox 节点
 - `target` 带 `/health` healthcheck，runner 用 `condition: service_healthy` 等待其就绪
-- CI 四 job：`api` 与 `ui`（matrix: chrome/firefox）并行，`perf` 仅在手动调度或定时触发，`report` 用 `needs + if: always()` 汇总
+- CI 四 job：`api` 先跑，`ui`（matrix: chrome/firefox）用 `needs: api` 串行在后；`perf` 仅在手动调度或每日定时触发，push/PR 跳过；`report` 用 `needs + if: always()` 汇总
 - 三份 `allure-results` 展平合并后一次 `allure generate`，部署到 GitHub Pages；任一 job 失败也能看到其余层的结果
 
 ## 四、技术栈
@@ -137,6 +137,7 @@ mall-api-test/
 
 - 靶场为内存态，数据不持久，并发竞态场景（如两人同抢最后一件库存）未覆盖。
 - 性能结论仅适用于单进程 uvicorn 单机场景，不用于容量规划。
+- `perf` job 会自动安装 Java 17 + JMeter 5.6.3 并设置 `JMETER_HOME`，本地未装 JMeter 时需自行指定该变量。
 - 4 条 AI 草稿因依赖预置订单 / 限流计数仍处于 skip，需补 fixture 后转正。
 - 开发机 Docker Desktop 在当前网络环境下拉取镜像会崩溃（WSL2 NAT + 企业 DNS），容器相关验证依赖 CI runner 完成。
 - 并发场景、移动端兼容性、探索性测试未覆盖。

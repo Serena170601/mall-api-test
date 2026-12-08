@@ -2,7 +2,7 @@
 
 设计要点：
 1. session 级自动拉起 target_service（和接口层 conftest 类似）；
-2. 通过 subprocess.Popen 调用 jmeter -n，用 .jtl 输出 + -e -o 生成 report；
+2. 通过 subprocess.run 调用 jmeter -n，用 .jtl 输出 + -e -o 生成 report；
 3. 返回 report 目录路径，由测试函数解析 statistics.json。
 """
 from __future__ import annotations
@@ -17,8 +17,14 @@ import pytest
 import requests
 
 ROOT = Path(__file__).resolve().parents[2]
-JMETER_HOME = Path(os.getenv("JMETER_HOME", r"c:\Users\86186\OneDrive\桌面\Work\mall\.tools\apache-jmeter-5.6.3"))
-JMETER_BAT = JMETER_HOME / "bin" / "jmeter.bat"
+JMETER_HOME = Path(
+    os.getenv(
+        "JMETER_HOME",
+        r"c:\Users\86186\OneDrive\桌面\Work\mall\.tools\apache-jmeter-5.6.3",
+    )
+)
+# Windows 用 jmeter.bat，Linux / macOS 用无扩展名的 jmeter 启动脚本
+JMETER_BIN = JMETER_HOME / "bin" / ("jmeter.bat" if os.name == "nt" else "jmeter")
 
 
 def _healthy(base_url: str) -> bool:
@@ -39,6 +45,13 @@ def jmeter_report(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     if not _healthy(base_url):
         pytest.skip(f"靶场不可用：{base_url}")
 
+    # 环境里没有 JMeter 时给出明确提示，而不是抛 FileNotFoundError
+    if not JMETER_BIN.exists():
+        pytest.fail(
+            f"未找到 JMeter 可执行文件：{JMETER_BIN}；"
+            "请设置 JMETER_HOME 指向 JMeter 安装目录"
+        )
+
     jmx = ROOT / "perf" / "mall_mixed.jmx"
     report_dir = tmp_path_factory.mktemp("jmeter_report")
     jtl = report_dir / "results.jtl"
@@ -49,7 +62,7 @@ def jmeter_report(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
 
     env = {**os.environ, "MALL_MOCK_TEST_MODE": "1"}
     cmd = [
-        str(JMETER_BAT), "-n",
+        str(JMETER_BIN), "-n",
         "-t", str(jmx),
         f"-Jbase_url={base_url.replace('http://', '')}",
         f"-Jthreads={threads}",
@@ -60,7 +73,8 @@ def jmeter_report(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     ]
 
     proc = subprocess.run(cmd, cwd=str(ROOT), env=env,
-                          capture_output=True, text=True, timeout=300)
+                          capture_output=True, text=True, errors="replace",
+                          timeout=300)
     if proc.returncode != 0:
         pytest.fail(f"JMeter 退出码 {proc.returncode}\n{proc.stderr[-2000:]}")
 

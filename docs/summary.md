@@ -11,7 +11,7 @@
 | 接口自动化 | YAML 数据驱动 + AI 辅助生成 + 状态机人工用例 | ✅ 原有，增强 |
 | UI 自动化 | Selenium Page Object + data-testid 定位 | ✅ 新增 |
 | 性能测试 | JMeter 混合场景 + pytest 门禁断言 | ✅ 新增 |
-| 容器化与 CI | 3 个 Dockerfile + compose + Grid + 四 job 流水线 | ✅ 新增（CI 待首次触发） |
+| 容器化与 CI | 3 个 Dockerfile + compose + Grid + 四 job 流水线 | ✅ 新增（已推送，push 已验证 api 通过、perf 按配置跳过） |
 
 ## 二、最终数字
 
@@ -60,7 +60,7 @@ openapi.json → extract_openapi.py → operations.yaml(15 接口)
 ## 五、容器化与 CI
 
 - `docker/` 三个 Dockerfile：target（靶场）/ api-runner / ui-runner，compose 编排 + `profile: grid`（hub + node-chrome + node-firefox），target 带 `/health` healthcheck，runner 用 `condition: service_healthy` 等待
-- CI 四 job：`api` ∥ `ui`(matrix: chrome/firefox，services 起 Grid) ∥ `perf`(仅 dispatch/schedule) → `report`(`needs + if: always()`，flatten 合并三份 allure-results，一次 generate 部署 gh-pages)
+- CI 四 job：`api` → `ui`(`needs: api`，matrix: chrome/firefox，services 起 Grid) → `report`(`needs: [api, ui, perf]` + `if: always()`，flatten 合并三份 allure-results，一次 generate 部署 gh-pages)；`perf` 无 `needs`，仅 `workflow_dispatch` / 每日 `schedule` 触发，push/PR 跳过
 - 任一层失败也能看到另外两层的结果
 
 ## 六、关键教训（10 条踩坑精华）
@@ -82,7 +82,8 @@ openapi.json → extract_openapi.py → operations.yaml(15 接口)
 
 | 事项 | 说明 |
 | --- | --- |
-| 仓库未 push | CI 流水线尚未真实触发过，push 后需观察四 job 与 Pages 部署 |
+| perf 触发方式 | 只在 `workflow_dispatch` 或每日 `schedule` 触发，push/PR 一律跳过 |
+| perf 环境依赖 | CI 上自动安装 Java 17 + JMeter 5.6.3；本地需 `JMETER_HOME` 指向本机 JMeter 安装目录 |
 | 本机 Docker 不可用 | compose/Grid 仅静态校验过语法，端到端依赖 CI runner |
 | 4 条 AI 草稿未审 | 依赖预置订单/限流计数，需人工补 fixture 后转正 |
 | 性能结论边界 | 单进程 uvicorn 单机 benchmark，非容量规划依据 |

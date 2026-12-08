@@ -93,7 +93,7 @@ allure --version
 │   └── gen_cases.py           # operations.yaml -> LLM -> ai_cases.yaml
 ├── docs/                      # 方案文档 + 踩坑记录
 │   └── fullstack_test_plan.md # 全栈方案 + 实际落地记录
-└── .github/workflows/test.yml # CI：api/ui/perf 并行 → report 聚合 Allure → Pages
+└── .github/workflows/test.yml # CI：api → ui(串行) + perf(条件) → report 聚合 Allure → Pages
 ```
 
 ## 设计决策
@@ -221,27 +221,40 @@ pytest -m perf -v --tb=short
 
 ## CI 流水线
 
-重写后的 `.github/workflows/test.yml` 四 job 结构：
+重写后的 `.github/workflows/test.yml` 四 job 结构。
+
+触发矩阵：
+
+| 事件 | api | ui | perf | report |
+| --- | --- | --- | --- | --- |
+| push → `main` | 跑 | 跑（`needs: api`） | 跳过 | 跑 |
+| pull_request | 跑 | 跑（`needs: api`） | 跳过 | 跑 |
+| `workflow_dispatch`（手动） | 跑 | 跑 | **跑** | 跑 |
+| `schedule`（每日 UTC 01:00 = 北京 09:00） | 跑 | 跑 | **跑** | 跑 |
 
 ```
-push / PR / dispatch / schedule
+push(main) / PR / dispatch / schedule
         │
-        ├── job: api           pytest -m "not ui and not perf"    → allure-results-api artifact
-        ├── job: ui (matrix)   services: grid-hub                  → allure-results-ui-chrome / -firefox
-        │                      docker run selenium/node-${browser}
-        └── job: perf          if: dispatch || schedule
-                                自动跑 jmeter + pytest -m perf
-                                → allure-results-perf artifact
-
-        └── job: report        needs: [api, ui, perf]  if: always()
-                                下载全部 artifact → flatten 合并
-                                allure generate → 上传 artifact → 部署 gh-pages
+        ├── job: api           pytest -m "not ui and not perf"   → allure-results-api
+        │     │
+        │     └── job: ui      needs: api   matrix: [chrome, firefox]
+        │                      services: grid-hub + docker run selenium/node-*
+        │                      pytest -m ui                       → allure-results-ui-{browser}
+        │
+        ├── job: perf          if: dispatch || schedule
+        │                      自动跑 jmeter + pytest -m perf     → allure-results-perf
+        │
+        └── job: report        needs: [api, ui, perf]   if: always()
+                               下载全部 artifact → flatten 合并
+                               allure generate → 上传 artifact → 部署 gh-pages
 ```
 
 关键设计：
-- `api` 和 `ui` **并行**（ui 等 grid-hub 起好），`perf` 仅在手动调度或每日定时触发
+- `api` 先跑，`ui` 用 `needs: api` **串行**在后（api 失败则 ui 直接跳过）；`perf` 没有 `needs`，被触发时与 api 并行
+- `perf` 只在手动 `workflow_dispatch` 或每日 `schedule` 触发，push / PR 一律跳过，避免每次提交都压靶场
+- `concurrency.cancel-in-progress`：同一分支重复触发时取消旧运行，节省额度
 - 每个 job 的 `alluredir` 落在子目录（`allure-results/{api,ui,perf}/`），汇总 job flatten 合并后一次 `allure generate`
-- report job 用 `if: always()`，**任一层失败也能看到另外两层结果**
+- report job 用 `if: always()`，**任一层失败或跳过也能看到其余层结果**
 - UI job 用 `strategy.matrix: [chrome, firefox]`，同一批用例跨浏览器各跑一遍
 
 本地 Docker 拉镜像崩溃的问题**不影响 CI**——GitHub Actions ubuntu runner 拉 `python:3.12-slim` 和 `selenium/*` 走 GitHub Container Registry 直达。
@@ -253,7 +266,8 @@ push / PR / dispatch / schedule
 - AI 生成的用例无法自证"重复支付 / 并发 / 过期 token"等需要预置状态的场景，这部分由 `tests/test_order.py` 中的人工用例兜底。
 - 性能测试结论仅适用于单进程 uvicorn 单机场景，不是容量规划依据。纯 `GET /api/products` 无限流 ~1340 TPS。
 - 本机 Docker Desktop 拉镜像会让引擎崩溃（WSL2 NAT + 企业 DNS 硬伤），Docker 验证只走 CI。
-- CI 仓库未 push，三 job 流水线尚未触发过。
+- CI 仓库已推送，push 会触发 api → ui → report 三 job；`perf` 需手动 dispatch 或等每日定时才跑。
+- `perf` job 会自动安装 Java 17 + JMeter 5.6.3 并设置 `JMETER_HOME`，`tests/perf/conftest.py` 按平台选择 `jmeter` / `jmeter.bat`；本地 4 条门禁已验证通过，CI 实际运行需手动触发或等定时。
 
 ## 踩坑记录
 

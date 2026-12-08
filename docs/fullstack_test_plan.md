@@ -13,7 +13,7 @@
 |---|---|
 | 覆盖层级 | 接口（已有）→ UI → 性能，三层共用同一个被测系统 |
 | 运行方式 | 本地 Python 直跑；容器内一键 `docker compose up` |
-| 调度 | GitHub Actions 并行触发三层测试，产物汇总成一份在线报告 |
+| 调度 | GitHub Actions 按触发条件调度三层测试，产物汇总成一份在线报告 |
 | 可解释性 | 每层都有明确的验收指标（通过率、跨浏览器、TPS/P95），不只看"跑完了" |
 
 ### 1.2 不在范围内
@@ -33,7 +33,7 @@
 | 接口测试 | 52 条用例（48 通过 + 4 条未审核 AI 草稿），三层断言，Allure |
 | UI 自动化 | 6 条核心链路，Selenium + PO，Edge / Chrome / Firefox 三浏览器驱动自适应 |
 | 性能测试 | JMeter 5.6 混合场景 7 接口 + pytest 门禁（TPS/P95/错误率），已本地跑通 |
-| CI | push / PR 并行跑 api + ui（chrome + firefox matrix）；perf 仅手动/定时；report job 聚合 Allure |
+| CI | push / PR 跑 api → ui（`needs: api` 串行，chrome + firefox matrix）；perf 仅手动/定时；report job 聚合 Allure |
 | 容器化 | 3 个 Dockerfile（target / api-runner / ui-runner）+ compose + Selenium Grid profile |
 | 本机环境 | Python 3.12、Chrome 157、Edge 158、Java 8、Docker Desktop 4.99（引擎可起但 pull 崩）、WSL 3.0.5 |
 
@@ -124,10 +124,11 @@
 
 | 项 | 内容 |
 |---|---|
-| 交付物 | 重写后的 `.github/workflows/test.yml`（三 job 并行 + 条件依赖 + Allure 聚合 + Pages） |
-| 实际实现 | `api` / `ui`（chrome+firefox matrix）/ `perf`（仅手动+定时）三个并行 job；`report` job `needs: [api, ui, perf]`，`if: always()` 兜底，下载各层 artifact 后 flatten 合并再 `allure generate`；每个 job 各自上传 `allure-results/{api,ui,perf}/` 子目录 |
-| 与规划的差异 | 原规划 perf 只手动/定时，实际保持；原规划 ui 与 api 无依赖，实际 `needs: api`（ui 要等 grid-hub 容器起好）；原规划用 `peaceiris/actions-gh-pages@v4` 部署，实际保持一致 |
-| 验收 | **尚未触发 CI**（仓库未 push），但 workflow yaml 通过了 GitHub Actions syntax 在线校验 |
+| 交付物 | 重写后的 `.github/workflows/test.yml`（四 job + 条件依赖 + Allure 聚合 + Pages） |
+| 实际实现 | `api` → `ui`（`needs: api` 串行，chrome+firefox matrix）；`perf` 无 `needs`（触发时与 api 并行，仅手动+定时）；`report` job `needs: [api, ui, perf]`，`if: always()` 兜底，下载各层 artifact 后 flatten 合并再 `allure generate`；每个 job 各自上传 `allure-results/{api,ui,perf}/` 子目录 |
+| 触发矩阵 | push(main) / PR：api + ui + report，perf 跳过；workflow_dispatch / schedule（每日 UTC 01:00）：四 job 全跑 |
+| 与规划的差异 | 原规划 perf 只手动/定时，实际保持；原规划 ui 与 api 无依赖，实际 `needs: api`（保证 api 失败时不再浪费 UI 时长）；原规划用 `peaceiris/actions-gh-pages@v4` 部署，实际保持一致 |
+| 验收 | 已推送并触发 CI：push 运行时 `api` 通过、`perf` 按配置 skipped（触发条件生效）；`perf` job 已补 `setup-java` + JMeter 5.6.3 安装步骤并注入 `JMETER_HOME`，`tests/perf/conftest.py` 按平台选择 `jmeter` / `jmeter.bat`，本地 4 条门禁复跑通过 |
 
 ---
 
@@ -191,6 +192,15 @@ push / PR / workflow_dispatch / schedule
                           allure generate → upload artifact → 部署 gh-pages
 ```
 
+触发矩阵：
+
+| 事件 | api | ui | perf | report |
+| --- | --- | --- | --- | --- |
+| push → `main` | 跑 | 跑（`needs: api`） | 跳过 | 跑 |
+| pull_request | 跑 | 跑（`needs: api`） | 跳过 | 跑 |
+| `workflow_dispatch` | 跑 | 跑 | 跑 | 跑 |
+| `schedule`（每日 UTC 01:00） | 跑 | 跑 | 跑 | 跑 |
+
 关键设计不变的三条约束（均已实现）：
 
 1. 每个 job 的 `allure-results` 落在各自子目录，汇总时 flatten 合并，避免同名文件互相覆盖；
@@ -223,7 +233,7 @@ push / PR / workflow_dispatch / schedule
 | M3 | 容器化：镜像 + compose | ✅ | 3 个 Dockerfile + compose + .dockerignore；静态校验通过；**本机因 WSL2 网络硬伤无法 build/pull**，待 CI 验证 |
 | M4 | Grid 跨浏览器 | ✅ | compose profile 已写入；CI ui job matrix [chrome, firefox]；本机未实测，CI 已就绪 |
 | M5 | 性能：混合场景 + 门禁 | ✅ | jmx 7 接口通过 XML 规范校验；4 个 pytest 门禁用例全绿；单接口 ~1340 TPS，混合场景 0% 错误 |
-| M6 | CI 并行 + 报告聚合 | ✅ | 三 job 并行（api/ui matrix/perf 条件触发）；report job 聚合 Allure；**尚未 push，未触发 CI** |
+| M6 | CI 全链路 + 报告聚合 | ✅ | `api` → `ui`(matrix, `needs: api`) → `report` 聚合 Allure；`perf` 仅 dispatch/schedule 触发；已推送，push 运行中 `api` 通过、`perf` 按配置 skipped |
 
 ---
 

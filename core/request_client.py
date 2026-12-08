@@ -28,7 +28,7 @@ class RequestClient:
         self.base_url = settings.base_url
         self.timeout = settings.timeout
         self.session = requests.Session()
-        # 被测服务在本机/内网时不应走系统代理，否则健康检查会被代理返回 404
+        # 被测服务在本机时不应走系统代理，否则健康检查会被代理返回 404
         self.session.trust_env = False
         retry_cfg = settings.retry
         retry = Retry(

@@ -25,7 +25,7 @@ from pathlib import Path
 import requests
 import yaml
 
-try:  # 企业代理/IDE 会替换 TLS 证书链，改用系统证书库校验（未安装则退回 certifi）
+try:  # 部分代理/IDE 会替换 TLS 证书链，改用系统证书库校验（未安装则退回 certifi）
     import truststore
 
     truststore.inject_into_ssl()

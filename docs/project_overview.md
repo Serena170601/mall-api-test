@@ -141,7 +141,7 @@ mall-api-test/
 - 性能结论仅适用于单进程 uvicorn 单机场景，不用于容量规划。
 - `perf` job 自动安装 Java 17 + JMeter 5.6.3 并缓存安装目录，本地未装 JMeter 时需自行指定 `JMETER_HOME`。
 - 4 条 AI 草稿因依赖预置订单 / 限流计数仍处于 skip，需补 fixture 后转正。
-- 开发机 Docker Desktop 在当前网络环境下拉取镜像会崩溃（WSL2 NAT + 企业 DNS），容器相关验证依赖 CI runner 完成。
+- 开发机 Docker Desktop 在当前网络环境下拉取镜像会崩溃（WSL2 NAT + DNS 解析异常），容器相关验证依赖 CI runner 完成。
 - 并发场景、移动端兼容性、探索性测试未覆盖。
 
 ## 八、快速开始

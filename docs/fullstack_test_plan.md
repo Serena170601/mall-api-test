@@ -39,12 +39,12 @@
 
 ### 2.1 环境约束对方案的影响
 
-1. **Docker Desktop 本机引擎可起但 `docker pull` 崩溃**（WSL2 NAT 网络硬伤，企业内网 DNS + 连接重置）→ 容器化的验证环境只在 GitHub Actions ubuntu runner（云端）进行，本地不阻塞开发。daemon.json 里加 registry-mirrors 会导致 4.99 版本启动崩溃，**不能加**。
-2. **项目在 OneDrive 目录下** → 容器 bind mount 会变慢甚至出现文件锁，构建上下文必须显式排除 `.venv`、`allure-results`、`__pycache__`。`.dockerignore` 已写入。
+1. **Docker Desktop 本机引擎可起但 `docker pull` 崩溃**（WSL2 NAT 网络硬伤，DNS 解析异常 + 连接重置）→ 容器化的验证环境只在 GitHub Actions ubuntu runner（云端）进行，本地不阻塞开发。daemon.json 里加 registry-mirrors 会导致 4.99 版本启动崩溃，**不能加**。
+2. **项目位于云同步目录** → 容器 bind mount 会变慢甚至出现文件锁，构建上下文必须显式排除 `.venv`、`allure-results`、`__pycache__`。`.dockerignore` 已写入。
 3. **靶场单进程** → 性能测试的定位是"脚本正确 + 链路指标可观测"，不是容量结论，报告里必须写清这一前提。单接口 GET /api/products 在 10 线程下压测可达 ~1300 TPS，可见瓶颈在应用层而非网络。
 4. **本机 Chrome 驱动与浏览器版本不匹配，且驱动下载域名不可达** → 本地 UI 用 Edge 驱动（`drivers/msedgedriver.exe`，已 gitignore），CI 用 Chrome / Firefox。
 5. **WSL 默认无内存/CPU 限制**（物理 16GB）→ `.wslconfig` 显式设 `memory=4GB processors=2 swapFile=D:\WSL\swap.vhdx`，防止 Docker Desktop 进程 OOM。
-6. **企业内网代理 127.0.0.1:7897** → 所有 Python 访问 localhost 的网络调用必须 `proxies={"http": None, "https": None}`，否则会被代理吞掉请求。
+6. **本机系统代理占用 localhost 流量** → 所有 Python 访问 localhost 的网络调用必须 `proxies={"http": None, "https": None}`，否则请求会被代理吞掉。
 
 ---
 
@@ -218,7 +218,7 @@ push / PR / workflow_dispatch / schedule
 | D3 | Grid 通过环境变量启用 | 强制全部走 Grid | 本地无需 Docker 也能跑 UI |
 | D4 | 性能门禁以 pytest 用例承载 | Allure-JMeter 插件 | 插件维护停滞、兼容性风险高；门禁用例还能进 Allure 报告 |
 | D5 | 混合场景比例用 ThroughputController | 阶梯加压 Thread Group | ThroughputController 是 JMeter core 自带，实现比多 Thread Group + scheduler 更简洁；比例精确到整数百分比 |
-| D6 | 容器化验证环境是 CI，不是本机 | 本机装 Docker Desktop 拉镜像 | 本机 WSL2 NAT + 企业 DNS 硬伤，Docker Desktop 拉任何镜像都会让引擎崩溃；不把环境搭建变成前置阻塞 |
+| D6 | 容器化验证环境是 CI，不是本机 | 本机装 Docker Desktop 拉镜像 | 本机 WSL2 NAT + DNS 解析异常，Docker Desktop 拉任何镜像都会让引擎崩溃；不把环境搭建变成前置阻塞 |
 | D7 | daemon.json 不加 registry-mirrors（Docker Desktop 4.99 崩溃） | 镜像加速走 daemon.json | 实测加了后引擎永远起不来；加速走 compose build-arg `BASE_IMAGE=镜像源`，CI runner 能正常拉 |
 | D8 | jmx XML 注释不能用连续 `--` | 在 XML 注释里加长分隔线 | XML 规范禁止注释内出现 `--`；踩坑后改成单横线或中文注释 |
 
@@ -255,7 +255,7 @@ push / PR / workflow_dispatch / schedule
 | **Docker Desktop daemon.json 加 registry-mirrors 导致启动崩溃** | 误以为网络加速生效，实际引擎直接挂 | 4.99 版本保持 daemon.json 干净；加速走 compose build-arg | 已踩坑并规避 |
 | **jmx XML 注释含连续 `--` 触发 XStream StreamException** | JMeter 无法加载 jmx，以为是元素类型错 | XML 注释去掉 `----------` 分隔线 | 已踩坑并规避 |
 | **jmx hashTree 嵌套层级错误（HeaderManager 套 JSONPostProcessor 父子关系）** | 同上，StreamException | 处理器/管理器必须是 sampler 的 hashTree 下并列兄弟 | 已踩坑并规避 |
-| OneDrive 目录 + bind mount | 构建慢、文件锁 | `.dockerignore` 排除大目录；容器内 COPY 源码，不 bind mount | 已处理 |
+| 云同步目录 + bind mount | 构建慢、文件锁 | `.dockerignore` 排除大目录；容器内 COPY 源码，不 bind mount | 已处理 |
 | 靶场单进程性能见顶 | 指标不好看 | 报告写清定位；用 ThroughputController 控制混合场景比例避免过载 | 已处理 |
 | UI 用例脆弱 | 偶发失败 | data-testid + 显式等待 + Stale 重试 + 失败截图 | 已处理 |
 | **Chrome + Grid 合成点击偶发丢失** | 用例偶发超时，且不抛异常、难以定位 | `click_no_nav`：点击计数 + DOM click 兜底；浏览器写入 Allure 参数避免同名用例互相覆盖 | 已踩坑并修复 |
@@ -278,7 +278,7 @@ $env:UI_BROWSER = "edge"; .\.venv\Scripts\python.exe -m pytest -m ui -q
 
 # ===== 性能 =====
 # 方式 1：JMeter 直接跑（会生成 HTML 报告 + jtl）
-& "c:\Users\86186\OneDrive\桌面\Work\mall\.tools\apache-jmeter-5.6.3\bin\jmeter.bat" `
+& "$env:JMETER_HOME\bin\jmeter.bat" `
   -n -t perf/mall_mixed.jmx `
   -Jthreads=10 -Jramp_up=15 -Jduration=60 `
   -l perf/results.jtl -e -o perf/report
@@ -299,7 +299,7 @@ docker compose -f docker/docker-compose.test.yml --profile grid up -d
 docker compose -f docker/docker-compose.test.yml run ui-runner
 
 # ===== Allure 报告 =====
-& "c:\Users\86186\OneDrive\桌面\Work\mall\.tools\allure-2.29.0\bin\allure.bat" `
+& "$env:ALLURE_HOME\bin\allure.bat" `
   generate allure-results -o allure-report --clean
 allure open allure-report
 ```
@@ -308,8 +308,8 @@ allure open allure-report
 
 | 现象 | 根因 | 处理 |
 |---|---|---|
-| `docker pull` 任何镜像立即崩溃引擎 | WSL2 NAT 网络层硬伤，企业内网 DNS + 连接重置 | 不处理，CI 验证；或换原生 WSL + docker-ce |
+| `docker pull` 任何镜像立即崩溃引擎 | WSL2 NAT 网络层硬伤，DNS 解析异常 + 连接重置 | 不处理，CI 验证；或换原生 WSL + docker-ce |
 | `docker` 显示 Client/Server 但 Server 很快消失 | WSL 被 OOM 杀掉 distro | `.wslconfig` 限制 memory=4GB processors=2 |
 | `JMeter StreamException` | jmx XML 注释里有连续 `--` 或 hashTree 嵌套错 | 去掉 `----------` 分隔线；sampler 下处理器是并列兄弟 |
 | `wsl.exe` 路径不对 | System32 占位符混淆 | 用 `& "C:\Program Files\WSL\wsl.exe"` 全路径 |
-| Python localhost 请求 Connection Reset | 走了系统代理 127.0.0.1:7897 | `requests.get(..., proxies={"http": None, "https": None})` |
+| Python localhost 请求 Connection Reset | 走了本机系统代理 | `requests.get(..., proxies={"http": None, "https": None})` |

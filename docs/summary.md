@@ -79,7 +79,7 @@ openapi.json → extract_openapi.py → operations.yaml(15 接口)
 10. **本机驱动下载不动就手动放 `drivers/`**（gitignore），CI 走 Selenium Manager
 11. **Chrome + Grid 下合成点击会偶发丢失**：不报错、不触发处理函数；用点击计数 + DOM click 兜底（`click_no_nav`），并给用例加 `browser` 参数避免两个浏览器结果互相覆盖
 
-环境硬约束：本机 Docker 拉镜像必崩（WSL2 NAT + 企业 DNS），容器验证只走 CI；所有 localhost 请求须 `proxies={"http": None, "https": None}` 绕过本地代理。
+环境硬约束：本机 Docker 拉镜像必崩（WSL2 NAT + DNS 解析异常），容器验证只走 CI；所有 localhost 请求须 `proxies={"http": None, "https": None}` 绕过本地代理。
 
 ## 七、遗留事项
 

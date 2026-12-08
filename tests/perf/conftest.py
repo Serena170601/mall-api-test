@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -17,12 +18,21 @@ import pytest
 import requests
 
 ROOT = Path(__file__).resolve().parents[2]
-JMETER_HOME = Path(
-    os.getenv(
-        "JMETER_HOME",
-        r"c:\Users\86186\OneDrive\桌面\Work\mall\.tools\apache-jmeter-5.6.3",
-    )
-)
+
+
+def _default_jmeter_home() -> Path:
+    """JMeter 安装目录：环境变量 > 仓库同级的 .tools（本机开发布局） > PATH。"""
+    env = os.getenv("JMETER_HOME")
+    if env:
+        return Path(env)
+    local = ROOT.parent / ".tools" / "apache-jmeter-5.6.3"
+    if local.exists():
+        return local
+    found = shutil.which("jmeter")
+    return Path(found).resolve().parent.parent if found else local
+
+
+JMETER_HOME = _default_jmeter_home()
 # Windows 用 jmeter.bat，Linux / macOS 用无扩展名的 jmeter 启动脚本
 JMETER_BIN = JMETER_HOME / "bin" / ("jmeter.bat" if os.name == "nt" else "jmeter")
 

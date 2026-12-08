@@ -217,7 +217,7 @@ compose 关键设计：
 
 ```powershell
 # 手动跑 JMeter（会生成 HTML dashboard + jtl）
-$jmeter = "c:\Users\86186\OneDrive\桌面\Work\mall\.tools\apache-jmeter-5.6.3\bin\jmeter.bat"
+$jmeter = "$env:JMETER_HOME\bin\jmeter.bat"   # JMETER_HOME 指向你的 JMeter 安装目录
 & $jmeter -n -t perf/mall_mixed.jmx `
   -Jthreads=10 -Jramp_up=15 -Jduration=60 `
   -l perf/results.jtl -e -o perf/report
@@ -285,7 +285,7 @@ push(main) / PR / dispatch / schedule
 - 写接口用例必须串行（`-m write`），并行只在查询类用例上开启。
 - AI 生成的用例无法自证"重复支付 / 并发 / 过期 token"等需要预置状态的场景，这部分由 `tests/test_order.py` 中的人工用例兜底。
 - 性能测试结论仅适用于单进程 uvicorn 单机场景，不是容量规划依据。纯 `GET /api/products` 无限流 ~1340 TPS。
-- 本机 Docker Desktop 拉镜像会让引擎崩溃（WSL2 NAT + 企业 DNS 硬伤），Docker 验证只走 CI。
+- 本机 Docker Desktop 拉镜像会让引擎崩溃（WSL2 NAT + DNS 重置），Docker 验证只走 CI。
 - CI 仓库已推送，push 会触发 api → ui → report 三 job；`perf` 需手动 dispatch 或等每日定时才跑。
 - `perf` job 已在 CI 跑通：自动装 Java 17 + JMeter 5.6.3，并用 `actions/cache` 缓存安装目录；命中后跳过 83MB 下载（首次 13m27s → 命中 1m30s），4 条门禁通过。
 
@@ -319,7 +319,7 @@ sampler 下的 `HeaderManager` 和 `JSONPostProcessor` 必须是**并列兄弟**
 
 **坑 8：Docker Engine 拉镜像就崩（WSL2 OOM）**
 `docker desktop start` 后 Client/Server 都正常，一执行 `docker pull` 引擎就消失。根因是 WSL 默认不限制内存（物理 16GB），大流量传输时 OOM 杀掉 WSL。
-**解决**：`C:\Users\86186\.wslconfig` 显式限制 `memory=4GB`、`processors=2`、`swapFile=D:\WSL\swap.vhdx`。彻底恢复还要 `wsl --shutdown` 再重启 Docker。
+**解决**：`%USERPROFILE%\.wslconfig` 显式限制 `memory=4GB`、`processors=2`、`swapFile=D:\WSL\swap.vhdx`。彻底恢复还要 `wsl --shutdown` 再重启 Docker。
 
 **坑 9：WSL 有两个 wsl.exe**
 `C:\Windows\System32\wsl.exe` 是占位符，跑 `--version` 显示乱码；真版本在 `C:\Program Files\WSL\wsl.exe`（3.0.5）。

@@ -23,7 +23,7 @@ class ProductsPage(BasePage):
         return int(self.text(f"product-stock-{product_id}"))
 
     def add_to_cart(self, product_id: int) -> "ProductsPage":
-        self.click(f"add-to-cart-{product_id}")
+        self.click_no_nav(f"add-to-cart-{product_id}")
         return self
 
     def wait_added_toast(self) -> bool:

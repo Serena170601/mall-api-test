@@ -41,19 +41,9 @@ class CartPage(BasePage):
         return len(self.driver.find_elements(By.CSS_SELECTOR, '[data-testid^="cart-row-"]'))
 
     def checkout(self) -> "CartPage":
-        # 先挂一个点击计数器：Selenium 的合成点击依赖元素坐标，
-        # Chrome 下出现过点击没落到按钮上（既不报错也不触发处理函数），
-        # 用计数器识别这种情况并退回 DOM click。
-        self.driver.execute_script(
-            "window.__checkoutClicks = 0;"
-            "document.querySelector('[data-testid=\"checkout-btn\"]')"
-            ".addEventListener('click', function(){ window.__checkoutClicks++; });"
-        )
-        self.click("checkout-btn")
-        if not self.driver.execute_script("return window.__checkoutClicks"):
-            self.driver.execute_script(
-                "document.querySelector('[data-testid=\"checkout-btn\"]').click()"
-            )
+        # 点击后由前端异步请求 + 800ms 后跳转，本身不触发同步导航，
+        # 用 click_no_nav 防止合成点击丢失
+        self.click_no_nav("checkout-btn")
         return self
 
     def wait_checkout_success(self, timeout: float | None = None) -> bool:
@@ -97,7 +87,8 @@ class CartPage(BasePage):
                     By.CSS_SELECTOR, '[data-testid="checkout-btn"]'
                 ).get_attribute("disabled")
                 detail["clicks"] = self.driver.execute_script(
-                    "return window.__checkoutClicks === undefined ? null : window.__checkoutClicks"
+                    "var el = document.querySelector('[data-testid=\"checkout-btn\"]');"
+                    "return el ? el.__clicked : null;"
                 )
             except WebDriverException:
                 pass

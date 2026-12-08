@@ -68,6 +68,32 @@ class BasePage:
         self._retry_stale(_click)
         return self
 
+    def click_no_nav(self, testid: str):
+        """点击「不引发页面跳转」的元素，并确认事件真的被触发。
+
+        Selenium 的合成点击依赖元素坐标，在 Chrome + Selenium Grid 下出现过
+        点击既没报错也没触发处理函数的情况；这里用计数器识别并退回 DOM click。
+        仅适用于点击后不会导航的元素（导航后元素消失，无法再读计数器）。
+        """
+        selector = f'[data-testid="{testid}"]'
+        self.driver.execute_script(
+            "var el = document.querySelector(arguments[0]);"
+            "if (el) { el.__clicked = 0;"
+            "  el.addEventListener('click', function () { el.__clicked++; }); }",
+            selector,
+        )
+        self.click(testid)
+        if not self.driver.execute_script(
+            "var el = document.querySelector(arguments[0]);"
+            "return el ? el.__clicked : null;",
+            selector,
+        ):
+            self.driver.execute_script(
+                "var el = document.querySelector(arguments[0]); if (el) el.click();",
+                selector,
+            )
+        return self
+
     def type(self, testid: str, value: str):
         def _type():
             element = self.find(testid)

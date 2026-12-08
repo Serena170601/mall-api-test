@@ -1,1 +1,0 @@
-08:38:42 | INFO    | mall-api-test | UI 使用远程驱动: http://localhost:4444/wd/hub / firefox

@@ -1,2 +1,0 @@
-07:26:38 | INFO    | mall-api-test | → GET http://127.0.0.1:8000/api/products/999 params=None json=None
-07:26:38 | INFO    | mall-api-test | ← GET http://127.0.0.1:8000/api/products/999 404 1.1ms

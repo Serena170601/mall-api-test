@@ -1,0 +1,1 @@
+INFO     mall-api-test:conftest.py:124 UI 使用远程驱动: http://localhost:4444/wd/hub / firefox

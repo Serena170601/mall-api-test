@@ -1,0 +1,139 @@
+# ---------------------------------------------------------------------------
+# mall-api-test 全链路容器化测试编排
+#
+# 用法：
+#   # 只跑靶场 + 接口测试
+#   docker compose -f docker/docker-compose.test.yml up --build --abort-on-container-exit
+#
+#   # 跑靶场 + Selenium Grid + 接口 + UI
+#   docker compose -f docker/docker-compose.test.yml --profile grid up --build --abort-on-container-exit
+#
+#   # 单独构建镜像（可选传镜像源前缀）
+#   docker compose -f docker/docker-compose.test.yml build \
+#       --build-arg BASE_IMAGE=docker.1ms.run/library/python:3.12-slim
+# ---------------------------------------------------------------------------
+services:
+
+  # ===== 被测服务 =====
+  target:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.target
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-python:3.12-slim}
+    image: mall-target:latest
+    container_name: mall-target
+    environment:
+      MALL_MOCK_TEST_MODE: "1"
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request,sys;"
+             "sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=2).status==200 else 1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 3s
+    restart: "no"
+
+  # ===== 接口测试执行器 =====
+  api-runner:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.api-runner
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-python:3.12-slim}
+    image: mall-api-runner:latest
+    container_name: mall-api-runner
+    environment:
+      BASE_URL: http://target:8000
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ../allure-results/api:/app/allure-results/api
+    depends_on:
+      target:
+        condition: service_healthy
+    command:
+      - "python"
+      - "-m"
+      - "pytest"
+      - "-m"
+      - "not ui and not perf"
+      - "--alluredir=allure-results/api"
+      - "--tb=short"
+      - "-v"
+    restart: "no"
+
+  # ===== UI 测试执行器 =====
+  ui-runner:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.ui-runner
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-python:3.12-slim}
+    image: mall-ui-runner:latest
+    container_name: mall-ui-runner
+    environment:
+      BASE_URL: http://target:8000
+      SELENIUM_REMOTE_URL: http://grid-hub:4444/wd/hub
+      UI_BROWSER: chrome
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ../allure-results/ui:/app/allure-results/ui
+    depends_on:
+      target:
+        condition: service_healthy
+      grid-hub:
+        condition: service_started
+    command:
+      - "python"
+      - "-m"
+      - "pytest"
+      - "-m"
+      - "ui"
+      - "--alluredir=allure-results/ui"
+      - "--tb=short"
+      - "-v"
+    restart: "no"
+
+  # ===== Selenium Grid（profile: grid，M4 引入）=====
+  grid-hub:
+    profiles: ["grid"]
+    image: selenium/hub:4
+    container_name: grid-hub
+    expose:
+      - "4444"
+    ports:
+      - "4444:4444"
+
+  grid-chrome:
+    profiles: ["grid"]
+    image: selenium/node-chrome:4
+    container_name: grid-chrome
+    depends_on:
+      - grid-hub
+    environment:
+      - HUB_HOST=grid-hub
+      - HUB_PORT=4444
+    volumes:
+      - /dev/shm:/dev/shm
+    shm_size: "256m"
+
+  grid-firefox:
+    profiles: ["grid"]
+    image: selenium/node-firefox:4
+    container_name: grid-firefox
+    depends_on:
+      - grid-hub
+    environment:
+      - HUB_HOST=grid-hub
+      - HUB_PORT=4444
+    volumes:
+      - /dev/shm:/dev/shm
+    shm_size: "256m"
+
+# 共享 allure-results 目录挂到本地
+networks:
+  default:
+    name: mall-test-net

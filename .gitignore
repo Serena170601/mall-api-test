@@ -6,3 +6,7 @@ allure-report/
 .pytest_cache/
 sut.log
 .env
+drivers/
+perf/report/
+perf/*.jtl
+jmeter.log

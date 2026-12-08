@@ -1,0 +1,16 @@
+# 构建上下文瘦身：镜像里只需要代码与配置
+.git/
+.gitignore
+.venv/
+.venv
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+allure-results/
+allure-report/
+drivers/
+perf/report/
+perf/*.jtl
+sut.log
+.env
+*.md

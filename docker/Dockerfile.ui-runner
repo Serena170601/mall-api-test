@@ -1,0 +1,38 @@
+# ---------------------------------------------------------------------------
+# UI 自动化执行器：跑 pytest UI 层用例
+#
+# 默认连接 Selenium Grid（SELENIUM_REMOTE_URL 环境变量）
+# 也可以 build 时加 headless chrome，但走 Grid 更灵活
+# ---------------------------------------------------------------------------
+# 用法：
+#   docker build -f docker/Dockerfile.ui-runner -t mall-ui-runner .
+#   容器启动时需要设置：
+#     BASE_URL=http://target:8000
+#     SELENIUM_REMOTE_URL=http://grid-hub:4444/wd/hub
+# ---------------------------------------------------------------------------
+ARG BASE_IMAGE=python:3.12-slim
+FROM ${BASE_IMAGE}
+
+WORKDIR /app
+
+# PyPI 清华源
+RUN pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
+
+# 只装 UI 需要的依赖（比全量小一点）
+RUN pip install --no-cache-dir -i https://pypi.tuna.tsinghua.edu.cn/simple \
+    pytest==9.2.0 pytest-xdist==3.8.0 allure-pytest==2.16.2 \
+    selenium==4.53.0 requests==2.34.2 PyYAML==6.0.3 \
+    fastapi==0.162.7 uvicorn==0.54.0 pydantic==2.14.3
+
+# 项目代码
+COPY . .
+
+ENV BASE_URL=http://target:8000 \
+    SELENIUM_REMOTE_URL=http://grid-hub:4444/wd/hub \
+    UI_BROWSER=chrome \
+    PYTHONUNBUFFERED=1
+
+# 默认只跑 UI 层
+CMD ["python", "-m", "pytest", "-m", "ui", \
+     "--alluredir=allure-results/ui", \
+     "--tb=short", "-v"]

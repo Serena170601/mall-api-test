@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>mini-mall · 登录</title>
+  <link rel="stylesheet" href="/static/app.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="brand">mini-mall</div>
+  </header>
+
+  <main class="login-wrap">
+    <div class="panel">
+      <h1>登录</h1>
+      <form id="login-form">
+        <div class="field">
+          <label for="username">用户名</label>
+          <input id="username" name="username" data-testid="login-username" autocomplete="username" />
+        </div>
+        <div class="field">
+          <label for="password">密码</label>
+          <input id="password" name="password" type="password" data-testid="login-password" autocomplete="current-password" />
+        </div>
+        <div class="error" id="login-error" data-testid="login-error"></div>
+        <button type="submit" data-testid="login-submit">登录</button>
+      </form>
+      <p class="hint">
+        测试账号：alice / alice123　bob / bob123<br />
+        管理员：admin / admin123
+      </p>
+    </div>
+  </main>
+
+  <script src="/static/app.js"></script>
+  <script>
+    const form = document.getElementById("login-form");
+    const errorBox = document.getElementById("login-error");
+
+    form.addEventListener("submit", async function (event) {
+      event.preventDefault();
+      errorBox.textContent = "";
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value;
+
+      if (!username || !password) {
+        errorBox.textContent = "用户名和密码不能为空";
+        return;
+      }
+
+      try {
+        const data = await api("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ username: username, password: password }),
+        });
+        saveAuth(data);
+        location.href = "/products";
+      } catch (err) {
+        errorBox.textContent = err.message;
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,25 +1,35 @@
-# mall-api-test
+﻿# mall-api-test
 
-接口自动化测试项目：**Python + Requests + Pytest + YAML 数据驱动 + jsonschema/jsonpath 三层断言 + Allure + GitHub Actions**。
+全栈三层测试工程：**Python + Requests + Pytest + YAML 数据驱动 + jsonschema/jsonpath 三层断言 + Selenium PO + JMeter 混合场景 + Allure + GitHub Actions 并行流水线**。
+
 仓库内置一个自建的轻量被测系统 `target_service/`（mini-mall），clone 下来即可跑通完整链路，不依赖 Docker。
 
-![api-test](https://github.com/<OWNER>/mall-api-test/actions/workflows/test.yml/badge.svg)
+![api-test](https://github.com/Serena170601/mall-api-test/actions/workflows/test.yml/badge.svg)
 
 - 在线报告（GitHub Pages）：https://<OWNER>.github.io/mall-api-test/
-- 用例规模：52 条（48 通过 + 4 条待审核的 AI 草稿），覆盖登录 / 查询 / 购物车 / 下单 / 越权 / 状态机 / 限流
+- 用例规模：**62 条**（接口 48 通过 + 4 条待审核 AI 草稿 + UI 6 条 + 性能门禁 4 条）
 
 ## 快速开始
 
-```bash
+```powershell
+# ===== 安装 =====
 python -m venv .venv
-.venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
+.\.venv\Scripts\activate
 pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
 
-pytest                            # conftest 会自动拉起被测服务
-pytest -m read -n 4               # 只跑查询类用例，4 进程并行
-pytest -m write                   # 串行跑写接口，避免状态互相污染
+# ===== 三层测试 =====
+# 接口（52 条，自动拉起靶场）
+pytest -m "not ui and not perf" --tb=short -q
+pytest -m read -n 4                   # 查询类 4 进程并行
+pytest -m write                       # 写接口串行
 
-# 生成并查看 Allure 报告
+# UI（6 条，默认 headless + Edge）
+pytest -m ui --tb=short -q
+
+# 性能（4 个门禁，自动跑 JMeter + 断言阈值）
+pytest -m perf -v --tb=short
+
+# ===== Allure 报告 =====
 allure generate allure-results -o allure-report --clean
 allure open allure-report
 ```
@@ -46,7 +56,7 @@ allure --version
 │   ├── assertion.py           # 三层断言 + 组合断言
 │   ├── case_loader.py         # YAML -> pytest.param
 │   ├── case_runner.py         # YAML 用例执行器
-│   ├── config.py              # 配置加载（YAML + 环境变量）
+│   ├── config.py              # 配置加载（YAML + 环境变量 BASE_URL 覆盖）
 │   └── logger.py
 ├── data/
 │   ├── product.yaml           # 查询类用例（纯读，可并行）
@@ -56,13 +66,34 @@ allure --version
 │   ├── test_auth.py           # YAML 驱动 + 登录限流 429
 │   ├── test_product.py        # YAML 驱动
 │   ├── test_order.py          # 下单、越权、状态机、库存回滚、数据准备与清理
-│   └── test_ai_cases.py       # 只执行人工审核通过的 AI 用例
+│   ├── test_ai_cases.py       # 只执行人工审核通过的 AI 用例
+│   ├── ui/
+│   │   ├── conftest.py        # driver fixture + 自动 reset + 失败截图挂 Allure
+│   │   └── test_ui_flow.py    # 6 条核心链路，@pytest.mark.ui
+│   └── perf/
+│       ├── conftest.py        # jmeter_report fixture：自动跑 JMeter + 解析 statistics.json
+│       └── test_perf_gate.py  # 4 个门禁用例，@pytest.mark.perf
+├── pages/                     # UI 页面对象（BasePage + 4 页，_retry_stale 处理 StaleElement）
+├── drivers/                   # 本地浏览器驱动（已 gitignore）
+├── perf/                      # JMeter 脚本（7 接口混合场景 + ThroughputController）
+│   ├── mall_mixed.jmx         # 主测试计划，JMeter 5.6.3 通过 XML 规范校验
+│   ├── users.csv              # 测试账号
+│   └── .gitignore             # 排除 *.jtl / report/ / jmeter.log
+├── docker/                    # 容器化
+│   ├── Dockerfile.target      # 靶场：python:3.12-slim + 清华 PyPI + uvicorn host 0.0.0.0
+│   ├── Dockerfile.api-runner  # 接口测试执行器，CMD pytest -m "not ui and not perf"
+│   ├── Dockerfile.ui-runner   # UI 测试执行器，默认 SELENIUM_REMOTE_URL=http://grid-hub:4444/wd/hub
+│   └── docker-compose.test.yml# target + api-runner + ui-runner + profile: grid（selenium/hub + node-chrome + node-firefox）
+├── .dockerignore              # 构建上下文瘦身（排除 .venv / allure-results / drivers / perf/report ...）
 ├── target_service/            # 自建被测系统（FastAPI），CI 与本地同一套
+│   ├── app.py                 # 15 个接口 + 4 个前端页面路由
+│   └── static/                # 极简前端页面（login/products/cart/orders），data-testid 定位
 ├── tools/
 │   ├── extract_openapi.py     # OpenAPI -> operations.yaml
 │   └── gen_cases.py           # operations.yaml -> LLM -> ai_cases.yaml
-├── docs/business_codes.md     # 业务错误码约定，也是 AI 生成的上下文
-└── .github/workflows/test.yml # push 自动回归 -> Allure -> Pages
+├── docs/                      # 方案文档 + 踩坑记录
+│   └── fullstack_test_plan.md # 全栈方案 + 实际落地记录
+└── .github/workflows/test.yml # CI：api/ui/perf 并行 → report 聚合 Allure → Pages
 ```
 
 ## 设计决策
@@ -88,24 +119,6 @@ allure --version
 **4. 为什么先生成中间 YAML 而不是让 AI 直接写 .py**
 YAML 是人和机器都能审的格式：AI 输出的用例草稿先写成 YAML，然后**人工逐条审核**（删掉"只断状态码"的废用例、删掉"让 AI 重复下单 100 次"的危险用例），最后 `reviewed: true` 才会被 pytest 执行。直接让 AI 写 `.py`，审查成本太高，而且很难统一约束断言。
 
-## 踩坑记录
-
-**坑 1：xdist 下被测服务生命周期**
-一开始没把服务启动逻辑放到 `pytest_configure` 里，而是放在 session fixture 里。结果一跑 `pytest -n 4`，4 个 worker 进程**各自启动了一个服务**（4 个进程抢端口），还互相把对方的服务杀掉，导致 ConnectionRefused。
-**解决**：服务只由主进程（非 worker）在 `pytest_configure` 里统一启动，worker 只等 health check 通过。现在 `conftest.py` 里有 `PYTEST_XDIST_WORKER` 环境变量判断，就是这个坑的产物。
-
-**坑 2：JSON 不支持注释**
-改 `config/schemas/product.json` 测试 Schema 校验时，顺手加了一行 `# 故意改成 string`，结果 `json.loads` 直接抛 JSONDecodeError——因为 JSON 标准里没有注释这个特性！Python 的 json 模块不支持注释，所以 Schema 文件里不能加任何 `//` 或 `#`。
-**教训**：YAML 可以加注释，JSON 不行，别搞混。
-
-**坑 3：JSON 里 type 字段的字符串值**
-刚才改 Schema 里 `stock` 的 type 从 `integer` 改成 `string`（为了故意制造 Schema 失败），第一次加了 `, "minimum": 0` 同时也改成 string 类型的约束——结果 jsonschema 对 `type: string` 的 schema 里出现 `minimum`（这是 integer 的约束）直接报错。后来把多余约束删掉才真正得到"类型校验失败"的报错。
-**教训**：改 Schema 里的类型时，要同步把依赖该类型的约束字段也改掉。
-
-**坑 4：pip 默认源连接被 TLS 中断**
-第一次装依赖用默认 `pip install`，反复出现 `Connection interrupted`，下载了半天 0 字节。换成清华镜像 `pip install -i https://pypi.tuna.tsinghua.edu.cn/simple ...` 才瞬间装完。
-**教训**：国内网络环境下，`-i https://pypi.tuna.tsinghua.edu.cn/simple` 基本是必加。
-
 ## AI 辅助用例生成
 
 ```bash
@@ -127,8 +140,158 @@ python tools/gen_cases.py                       # 生成 ai_cases.yaml（全部 
 
 本轮实测结果与流程说明见 [docs/ai_case_pipeline.md](docs/ai_case_pipeline.md)，生成的 8 类失效模式见 [docs/ai_failure_modes.md](docs/ai_failure_modes.md)。
 
+## UI 自动化
+
+页面对象在 `pages/`，用例在 `tests/ui/`，定位统一使用 `data-testid`，每条用例执行前会调用 `/api/_test/reset` 重置数据。失败自动截图挂 Allure。
+
+```powershell
+# 本地 headless（默认）
+pytest -m ui
+
+# 有头浏览器观察
+$env:UI_HEADLESS = "0"; pytest -m ui
+
+# 走 Selenium Grid（compose --profile grid up 后）
+$env:SELENIUM_REMOTE_URL = "http://localhost:4444/wd/hub"
+$env:UI_BROWSER = "chrome"          # 或 firefox
+pytest -m ui
+```
+
+| 环境变量 | 作用 |
+| --- | --- |
+| `UI_BROWSER` | `chrome` / `edge` / `firefox` |
+| `UI_HEADLESS` | `0` 打开有头浏览器 |
+| `SELENIUM_REMOTE_URL` | 设置后走 Selenium Grid（`webdriver.Remote`） |
+| `CHROMEDRIVER_PATH` / `EDGEDRIVER_PATH` | 显式指定本地驱动 |
+
+驱动解析优先级：环境变量 > `drivers/` 本地目录（已 gitignore）> Selenium Manager 自动匹配。CI 环境（GitHub Actions ubuntu）用 Selenium Manager 自动下载。
+
+## Docker 容器化
+
+三个独立 Dockerfile，compose 编排三个核心服务 + 可选 Selenium Grid profile。
+
+```powershell
+# 仅 CI 推荐：本机 Docker Desktop 在某些网络环境下拉镜像会让引擎崩溃
+docker compose -f docker/docker-compose.test.yml build \
+    --build-arg BASE_IMAGE=docker.1ms.run/library/python:3.12-slim
+
+# 跑接口测试（target 健康后 api-runner 自动启动）
+docker compose -f docker/docker-compose.test.yml up --build --abort-on-container-exit api-runner
+
+# + Grid 跑 UI（先起 hub + 两个 node，再跑 ui-runner）
+docker compose -f docker/docker-compose.test.yml --profile grid up -d
+docker compose -f docker/docker-compose.test.yml up --build --abort-on-container-exit ui-runner
+```
+
+compose 关键设计：
+- `target` 带 `healthcheck` 轮询 `/health`，runner 用 `depends_on: condition: service_healthy` 等它
+- runner 的 `BASE_URL=http://target:8000`（compose 内部 DNS）
+- ui-runner 默认 `SELENIUM_REMOTE_URL=http://grid-hub:4444/wd/hub`
+- `.dockerignore` 排除 `.venv`、`allure-results`、`drivers/`、`perf/report/`、`*.pyc`、`.env`
+
+镜像加速：CI 里用 `--build-arg BASE_IMAGE=镜像源前缀` 覆写 python:3.12-slim，**不要**在 daemon.json 里加 registry-mirrors（Docker Desktop 4.99 会崩溃）。
+
+## JMeter 性能测试
+
+混合场景 7 接口，ThroughputController 控制比例（50/10/15/5/10/8/2 = 100%）。
+
+```powershell
+# 手动跑 JMeter（会生成 HTML dashboard + jtl）
+$jmeter = "c:\Users\86186\OneDrive\桌面\Work\mall\.tools\apache-jmeter-5.6.3\bin\jmeter.bat"
+& $jmeter -n -t perf/mall_mixed.jmx `
+  -Jthreads=10 -Jramp_up=15 -Jduration=60 `
+  -l perf/results.jtl -e -o perf/report
+
+# 或直接跑 pytest 门禁（conftest 自动起靶场 + 跑 jmeter + 解析 statistics.json）
+pytest -m perf -v --tb=short
+```
+
+`pytest -m perf` 会跑 4 个门禁用例，读 JMeter 输出的 `statistics.json` 断言：
+
+| 门禁 | 阈值 | 实际值（10 线程 60s） |
+|---|---|---|
+| 总 TPS | > 5 | ~6.7（ThroughputController 限流） |
+| P95 响应时间 | < 500ms | < 10ms |
+| 错误率 | < 1.0% | 0% |
+| 接口级指标 | 信息展示，不断言 | 7 个接口独立 TPS/P95/错误率 |
+
+阈值可以通过环境变量覆写：`PERF_TPS_MIN` / `PERF_P95_MAX` / `PERF_ERR_MAX`。
+
+⚠️ **注意**：这是单进程 uvicorn 的单机 benchmark，瓶颈在 Python 应用层而非网络。纯 GET /api/products 在无限流时 ~1340 TPS。报告里必须写明"非容量规划结论"。
+
+## CI 流水线
+
+重写后的 `.github/workflows/test.yml` 四 job 结构：
+
+```
+push / PR / dispatch / schedule
+        │
+        ├── job: api           pytest -m "not ui and not perf"    → allure-results-api artifact
+        ├── job: ui (matrix)   services: grid-hub                  → allure-results-ui-chrome / -firefox
+        │                      docker run selenium/node-${browser}
+        └── job: perf          if: dispatch || schedule
+                                自动跑 jmeter + pytest -m perf
+                                → allure-results-perf artifact
+
+        └── job: report        needs: [api, ui, perf]  if: always()
+                                下载全部 artifact → flatten 合并
+                                allure generate → 上传 artifact → 部署 gh-pages
+```
+
+关键设计：
+- `api` 和 `ui` **并行**（ui 等 grid-hub 起好），`perf` 仅在手动调度或每日定时触发
+- 每个 job 的 `alluredir` 落在子目录（`allure-results/{api,ui,perf}/`），汇总 job flatten 合并后一次 `allure generate`
+- report job 用 `if: always()`，**任一层失败也能看到另外两层结果**
+- UI job 用 `strategy.matrix: [chrome, firefox]`，同一批用例跨浏览器各跑一遍
+
+本地 Docker 拉镜像崩溃的问题**不影响 CI**——GitHub Actions ubuntu runner 拉 `python:3.12-slim` 和 `selenium/*` 走 GitHub Container Registry 直达。
+
 ## 已知边界
 
 - 被测系统为自建靶场，数据存内存，重启即复位；`/api/_test/reset` 仅在 `MALL_MOCK_TEST_MODE=1` 时可用。
 - 写接口用例必须串行（`-m write`），并行只在查询类用例上开启。
-- AI 生成的用例无法自证“重复支付 / 并发 / 过期 token”等需要预置状态的场景，这部分由 `tests/test_order.py` 中的人工用例兜底。
+- AI 生成的用例无法自证"重复支付 / 并发 / 过期 token"等需要预置状态的场景，这部分由 `tests/test_order.py` 中的人工用例兜底。
+- 性能测试结论仅适用于单进程 uvicorn 单机场景，不是容量规划依据。纯 `GET /api/products` 无限流 ~1340 TPS。
+- 本机 Docker Desktop 拉镜像会让引擎崩溃（WSL2 NAT + 企业 DNS 硬伤），Docker 验证只走 CI。
+- CI 仓库未 push，三 job 流水线尚未触发过。
+
+## 踩坑记录
+
+**坑 1：xdist 下被测服务生命周期**
+服务启动逻辑一开始放在 session fixture 里，一跑 `pytest -n 4`，4 个 worker 进程各自启动一个服务抢端口，还互相把对方的服务杀掉，报 ConnectionRefused。
+**解决**：服务只由主进程（非 worker）在 `pytest_configure` 里统一启动，worker 只等 health check 通过。`conftest.py` 里的 `PYTEST_XDIST_WORKER` 判断就是为这个坑加的。
+
+**坑 2：JSON 不支持注释**
+改 `config/schemas/product.json` 时顺手加了一行 `# 故意改成 string`，`json.loads` 直接抛 JSONDecodeError。JSON 标准没有注释特性，`//` 和 `#` 都不行。
+**教训**：YAML 可以加注释，JSON 不行。
+
+**坑 3：Schema 里改 type 后约束字段不匹配**
+把 `stock` 的 `type` 从 `integer` 改成 `string` 时，保留了 `"minimum": 0`，jsonschema 直接报错（`minimum` 只对数值类型有效）。
+**教训**：改类型要同步清掉依赖旧类型的约束字段。
+
+**坑 4：pip 默认源连接被 TLS 中断**
+默认 `pip install` 反复 `Connection interrupted`，换成清华镜像才装完。
+**教训**：`-i https://pypi.tuna.tsinghua.edu.cn/simple` 在国内基本是必加。
+
+**坑 5：JMeter jmx XML 注释里不能有连续 `--`**
+在 jmx 里写了 `----------` 装饰分隔线，JMeter 报 `XStream StreamException` 却没指明行号。XML 规范禁止注释内出现 `--`。
+**教训**：XML 注释不能加装饰性分隔线。
+
+**坑 6：JMeter jmx 的 hashTree 嵌套层级**
+sampler 下的 `HeaderManager` 和 `JSONPostProcessor` 必须是**并列兄弟**（同一个 hashTree 的子节点），不能互相嵌套。另外 `scheduler` 是 `<boolProp>` 不是 `<intProp>`，`LoopController.loops="-1"` 要配合 `continue_forever=true`。
+
+**坑 7：Docker Desktop 4.99 daemon.json 加 registry-mirrors 会崩溃**
+实测加上后引擎永远起不来。**不能加**。镜像加速改用 compose 的 `--build-arg BASE_IMAGE=镜像源/python:3.12-slim` 覆写基础镜像。
+
+**坑 8：Docker Engine 拉镜像就崩（WSL2 OOM）**
+`docker desktop start` 后 Client/Server 都正常，一执行 `docker pull` 引擎就消失。根因是 WSL 默认不限制内存（物理 16GB），大流量传输时 OOM 杀掉 WSL。
+**解决**：`C:\Users\86186\.wslconfig` 显式限制 `memory=4GB`、`processors=2`、`swapFile=D:\WSL\swap.vhdx`。彻底恢复还要 `wsl --shutdown` 再重启 Docker。
+
+**坑 9：WSL 有两个 wsl.exe**
+`C:\Windows\System32\wsl.exe` 是占位符，跑 `--version` 显示乱码；真版本在 `C:\Program Files\WSL\wsl.exe`（3.0.5）。
+**教训**：所有 WSL 调用都用全路径 `& "C:\Program Files\WSL\wsl.exe"`。
+
+**坑 10：本机 Chrome 驱动下载不到**
+Selenium Manager 下载 chromedriver 时 DNS 连接重置，本机 Chrome 157 又没有对应驱动。
+**解决**：手动下载 `drivers/msedgedriver.exe`（已 gitignore），用 Edge 158 跑本地用例；CI 的 ubuntu runner 走 Selenium Manager 自动匹配。
+

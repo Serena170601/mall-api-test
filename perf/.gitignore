@@ -1,0 +1,14 @@
+# perf/ —— 性能测试产物目录
+# 说明：
+#   此目录存放 JMeter 脚本和本地测试产物。
+#   .gitignore 已排除 perf/report/ 与 perf/*.jtl 产物文件。
+
+# JTL 结果
+*.jtl
+
+# JMeter 原生报告（JMeter 5.6+ -e -o 生成的静态报告）
+report/
+report*/
+
+# 运行日志
+jmeter.log

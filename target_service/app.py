@@ -5,7 +5,8 @@
 2. 有业务错误码与 HTTP 状态码分离（业务失败返回 200 + code!=0），可做 HTTP/结构/业务三层断言；
 3. 有库存与订单状态机（CREATED -> PAID / CANCELED），可测重复支付、越权、取消回滚库存；
 4. 有登录失败限流（60 秒 5 次），可测 429；
-5. 暴露 /openapi.json，供第 3 周 AI 用例生成环节直接消费。
+5. 暴露 /openapi.json，供第 3 周 AI 用例生成环节直接消费；
+6. 提供极简前端页面（登录 / 商品 / 购物车 / 订单），供 UI 自动化在真实业务界面上操作。
 """
 from __future__ import annotations
 
@@ -15,11 +16,15 @@ import hmac
 import json
 import os
 import time
+from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 SECRET = "mall-mock-secret"
 TOKEN_TTL = 7200
@@ -149,6 +154,32 @@ class CreateOrderBody(BaseModel):
 # 应用
 # --------------------------------------------------------------------------
 app = FastAPI(title="mini-mall mock", version="1.0.0")
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+# ---------------------------- 前端页面 ------------------------------------
+def _page(filename: str) -> FileResponse:
+    return FileResponse(STATIC_DIR / filename)
+
+
+@app.get("/", include_in_schema=False)
+def login_page() -> FileResponse:
+    return _page("index.html")
+
+
+@app.get("/products", include_in_schema=False)
+def products_page() -> FileResponse:
+    return _page("products.html")
+
+
+@app.get("/cart", include_in_schema=False)
+def cart_page() -> FileResponse:
+    return _page("cart.html")
+
+
+@app.get("/orders", include_in_schema=False)
+def orders_page() -> FileResponse:
+    return _page("orders.html")
 
 
 @app.exception_handler(ApiError)

@@ -1,4 +1,4 @@
-name: api-test
+name: mall-api-test CI
 
 on:
   push:
@@ -6,75 +6,289 @@ on:
   pull_request:
   workflow_dispatch:
   schedule:
-    - cron: "0 1 * * *"   # 每天 09:00 (UTC+8) 定时回归，证明流水线不是摆设
+    - cron: "0 1 * * *"   # 每天 UTC 01:00（北京时间 09:00）定时回归
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# ---------------------------------------------------------------------------
+# 接口层：跑 pytest 非 ui/perf 的用例，上传 allure-results/api
+# ---------------------------------------------------------------------------
 jobs:
-  regression:
+  api:
+    name: API Tests
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
           cache: pip
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
 
-      # 靶场随仓库分发，CI 里直接起服务；真实项目此处替换为被测环境地址
-      - name: Start system under test
+      - name: Start SUT
         run: |
-          MALL_MOCK_TEST_MODE=1 nohup python -m uvicorn target_service.app:app \
+          echo "MALL_MOCK_TEST_MODE=1" >> $GITHUB_ENV
+          nohup python -m uvicorn target_service.app:app \
             --host 127.0.0.1 --port 8000 > sut.log 2>&1 &
           for i in $(seq 1 30); do
             if curl -sf http://127.0.0.1:8000/health > /dev/null; then break; fi
             sleep 1
           done
-          curl -sf http://127.0.0.1:8000/health
+          curl -sf http://127.0.0.1:8000/health || { echo "SUT 启动失败"; exit 1; }
 
-      # 执行与报告分离：先产出 allure-results 原始数据
-      - name: Run pytest
-        run: pytest -q
+      - name: Run API tests
+        run: |
+          pytest -m "not ui and not perf" \
+            --alluredir=allure-results/api \
+            --override-ini="addopts=" \
+            --tb=short -q
+
+      - name: Upload allure-results/api
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-results-api
+          path: allure-results/api
+          retention-days: 14
+
+      - name: Upload SUT log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sut-log-api
+          path: sut.log
+
+  # -----------------------------------------------------------------------
+  # UI 层：pytest -m ui，启用 Selenium Grid 容器（compose grid profile）
+  # -----------------------------------------------------------------------
+  ui:
+    name: UI Tests (${{ matrix.browser }})
+    needs: api
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, firefox]
+
+    services:
+      grid-hub:
+        image: selenium/hub:4
+        ports: ["4444:4444"]
+        options: >-
+          --health-cmd "curl -f http://localhost:4444/wd/hub/status || exit 1"
+          --health-interval 10s --health-timeout 5s --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+
+      # 启动对应 browser 节点
+      - name: Start selenium node-${{ matrix.browser }}
+        run: |
+          docker run -d --name grid-${{ matrix.browser }} \
+            --network container:grid-hub \
+            -e HUB_HOST=localhost -e HUB_PORT=4444 \
+            -v /dev/shm:/dev/shm \
+            selenium/node-${{ matrix.browser }}:4
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:4444/grid/api/proxy \
+                -H "Content-Type: application/json" \
+                -d "{\"class\":\"org.openqa.grid.internal.utils.DefaultHtmlRenderer\"}" > /dev/null 2>&1; then break; fi
+            sleep 2
+          done
+
+      - name: Start SUT
+        run: |
+          echo "MALL_MOCK_TEST_MODE=1" >> $GITHUB_ENV
+          echo "SELENIUM_REMOTE_URL=http://localhost:4444/wd/hub" >> $GITHUB_ENV
+          echo "UI_BROWSER=${{ matrix.browser }}" >> $GITHUB_ENV
+          nohup python -m uvicorn target_service.app:app \
+            --host 127.0.0.1 --port 8000 > sut.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/health > /dev/null; then break; fi
+            sleep 1
+          done
+
+      - name: Run UI tests
+        run: |
+          pytest -m ui \
+            --alluredir=allure-results/ui/${{ matrix.browser }} \
+            --override-ini="addopts=" \
+            --tb=short -q
+
+      - name: Upload allure-results/ui/${{ matrix.browser }}
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-results-ui-${{ matrix.browser }}
+          path: allure-results/ui/${{ matrix.browser }}
+          retention-days: 14
+
+      - name: Upload SUT log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sut-log-ui-${{ matrix.browser }}
+          path: sut.log
+
+  # -----------------------------------------------------------------------
+  # 性能层：仅在 workflow_dispatch 或 schedule 触发
+  # -----------------------------------------------------------------------
+  perf:
+    name: Performance Gate
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+
+      # JMeter 自带 Java 8；如果需要更高版本可加 actions/setup-java
+      - name: Start SUT
+        run: |
+          echo "MALL_MOCK_TEST_MODE=1" >> $GITHUB_ENV
+          nohup python -m uvicorn target_service.app:app \
+            --host 127.0.0.1 --port 8000 > sut.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/health > /dev/null; then break; fi
+            sleep 1
+          done
+
+      # conftest.py 会自动跑 JMeter；此处只需触发 pytest -m perf
+      - name: Run perf gate
+        run: |
+          pytest -m perf \
+            --alluredir=allure-results/perf \
+            --override-ini="addopts=" \
+            --tb=short -v
+
+      - name: Upload allure-results/perf
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-results-perf
+          path: allure-results/perf
+          retention-days: 14
+
+      - name: Upload SUT log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sut-log-perf
+          path: sut.log
+
+  # -----------------------------------------------------------------------
+  # 报告聚合：下载所有 layer 的 allure-results，合并后 generate + deploy
+  # -----------------------------------------------------------------------
+  report:
+    name: Allure Report
+    needs: [api, ui, perf]
+    if: always() && (needs.api.result == 'success' || needs.api.result == 'failure' ||
+                     needs.ui.result == 'success' || needs.ui.result == 'failure' ||
+                     needs.perf.result == 'skipped' || needs.perf.result == 'success' ||
+                     needs.perf.result == 'failure')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        if: always()
+        run: |
+          # 下载 API 结果
+          if [ -d allure-results/api ]; then echo "api exists"; else echo "no api"; fi
+
+      - name: Download allure-results-api
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: allure-results-api
+          path: allure-results/api
+
+      - name: Download allure-results/ui
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: allure-results-ui-*
+          path: allure-results/ui/
+          merge-multiple: false
+
+      - name: Download allure-results/perf
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: allure-results-perf
+          path: allure-results/perf
+
+      - name: Flatten allure-results into one dir
+        run: |
+          mkdir -p allure-results/merged
+          # API
+          cp -r allure-results/api/* allure-results/merged/ 2>/dev/null || true
+          # UI（按 browser 子目录）
+          for d in allure-results/ui/*/; do
+            cp -r "$d"/* allure-results/merged/ 2>/dev/null || true
+          done
+          # Perf
+          cp -r allure-results/perf/* allure-results/merged/ 2>/dev/null || true
+          ls allure-results/merged/ | head -20
 
       - name: Install Allure CLI
-        if: always()
         run: |
           curl -sSL -o allure.zip \
             https://github.com/allure-framework/allure2/releases/download/2.29.0/allure-2.29.0.zip
           unzip -q allure.zip -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/allure-2.29.0/bin" >> "$GITHUB_PATH"
+          allure --version
 
-      # 测试失败也要出报告，否则 CI 红了却看不到失败详情
       - name: Generate Allure report
         if: always()
         run: |
-          allure generate allure-results -o allure-report --clean
-          touch allure-report/.nojekyll   # 防止 GitHub Pages 的 Jekyll 处理干扰静态资源
+          allure generate allure-results/merged \
+            -o allure-report --clean
+          touch allure-report/.nojekyll
 
-      - name: Upload report artifact
+      - name: Upload allure-report artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: allure-report
           path: allure-report
-          retention-days: 14
+          retention-days: 30
 
-      - name: Deploy report to GitHub Pages
+      - name: Deploy to GitHub Pages
         if: always() && github.ref == 'refs/heads/main'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./allure-report
           publish_branch: gh-pages
-
-      - name: Upload SUT log when failed
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: sut-log
-          path: sut.log

@@ -1,7 +1,7 @@
 """购物车页。"""
 from __future__ import annotations
 
-from selenium.common.exceptions import WebDriverException
+from selenium.common.exceptions import TimeoutException, WebDriverException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
@@ -62,4 +62,22 @@ class CartPage(BasePage):
                 # 跳转瞬间取 current_url / 元素 text 可能抛异常，视为还没成功，继续轮询
                 return False
 
-        return bool(WebDriverWait(self.driver, timeout or self.timeout).until(_ok))
+        try:
+            return bool(WebDriverWait(self.driver, timeout or self.timeout).until(_ok))
+        except TimeoutException:
+            # 采集失败现场：跳错了页 / 前端弹了错误 toast / 根本没有 toast
+            toast, body = "", ""
+            try:
+                toast = " | ".join(
+                    el.text
+                    for el in self.driver.find_elements(
+                        By.CSS_SELECTOR, '[data-testid="toast"]'
+                    )
+                )
+                body = self.driver.find_element(By.TAG_NAME, "body").text[:300]
+            except WebDriverException:
+                pass
+            raise AssertionError(
+                f"下单未成功：url={self.driver.current_url!r} "
+                f"toast={toast!r} body={body!r}"
+            ) from None

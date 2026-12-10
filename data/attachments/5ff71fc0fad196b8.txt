@@ -1,4 +1,0 @@
-12:25:41 | INFO    | mall-api-test | → POST http://127.0.0.1:8000/api/cart/items params=None json={'productId': 1, 'quantity': 2}
-12:25:41 | INFO    | mall-api-test | ← POST http://127.0.0.1:8000/api/cart/items 200 1.7ms
-12:25:41 | INFO    | mall-api-test | → GET http://127.0.0.1:8000/api/cart params=None json=None
-12:25:41 | INFO    | mall-api-test | ← GET http://127.0.0.1:8000/api/cart 200 1.6ms

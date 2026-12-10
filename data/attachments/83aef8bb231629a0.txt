@@ -1,0 +1,12 @@
+15:08:07 | INFO    | mall-api-test | → POST http://127.0.0.1:8000/api/auth/login params=None json={'username': 'carol', 'password': 'wrong-0'}
+15:08:07 | INFO    | mall-api-test | ← POST http://127.0.0.1:8000/api/auth/login 200 1.0ms
+15:08:07 | INFO    | mall-api-test | → POST http://127.0.0.1:8000/api/auth/login params=None json={'username': 'carol', 'password': 'wrong-1'}
+15:08:07 | INFO    | mall-api-test | ← POST http://127.0.0.1:8000/api/auth/login 200 1.0ms
+15:08:07 | INFO    | mall-api-test | → POST http://127.0.0.1:8000/api/auth/login params=None json={'username': 'carol', 'password': 'wrong-2'}
+15:08:07 | INFO    | mall-api-test | ← POST http://127.0.0.1:8000/api/auth/login 200 1.0ms
+15:08:07 | INFO    | mall-api-test | → POST http://127.0.0.1:8000/api/auth/login params=None json={'username': 'carol', 'password': 'wrong-3'}
+15:08:07 | INFO    | mall-api-test | ← POST http://127.0.0.1:8000/api/auth/login 200 1.0ms
+15:08:07 | INFO    | mall-api-test | → POST http://127.0.0.1:8000/api/auth/login params=None json={'username': 'carol', 'password': 'wrong-4'}
+15:08:07 | INFO    | mall-api-test | ← POST http://127.0.0.1:8000/api/auth/login 200 1.1ms
+15:08:07 | INFO    | mall-api-test | → POST http://127.0.0.1:8000/api/auth/login params=None json={'username': 'carol', 'password': 'carol123'}
+15:08:07 | INFO    | mall-api-test | ← POST http://127.0.0.1:8000/api/auth/login 429 1.0ms

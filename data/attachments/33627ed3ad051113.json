@@ -1,0 +1,15 @@
+{
+  "status_code": 200,
+  "elapsed_ms": 2.0,
+  "body": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "token": "eyJzdWIiOiJhbGljZSIsInVpZCI6MTAwMSwicm9sZSI6InVzZXIiLCJleHAiOjE3OTc5MzEzODZ9.63e070c3ada94055bc47b8b1361e54d8",
+      "userId": 1001,
+      "username": "alice",
+      "role": "user",
+      "expiresIn": 7200
+    }
+  }
+}
